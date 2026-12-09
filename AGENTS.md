@@ -6,6 +6,7 @@ This file is the plan and the rules for agents. Each task in "Tasks" is a unit t
 
 ## Rules for agents
 
+- Keep the repository free of files for one agent tool. `AGENTS.md` is the only instruction file: do not add `CLAUDE.md`, `.cursorrules`, `.github/copilot-instructions.md` or similar. Put agent skills in `.agents/skills/<name>/SKILL.md`, not in a tool-specific directory such as `.claude/`.
 - Read this whole file before you start a task. Do only the task you got. If the task needs a change to a decision in this file, stop and report it; do not change the design yourself.
 - Comments: single-line only, no block or banner comments. Explain why, not what. Skip comments on self-explanatory code. Always describe what a regex matches. Keep comments short. A comment describes the code as it is now. Do not write history in comments (what changed, what was removed, which bug a line fixes, "now" or "previously"); write it in the commit message. Do not keep commented-out code.
 - Language for all text you write (docs, README, schema descriptions, error messages, comments, commit messages, PR descriptions, this file): ASD-STE100 Simplified Technical English. Use short sentences, one instruction per sentence, active voice, and the same word for the same thing every time. In docs and descriptions, write prose, not bullet lists.

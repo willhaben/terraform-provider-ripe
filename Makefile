@@ -19,6 +19,13 @@ docs:
 lint:
 	golangci-lint run
 
-# Placeholder: task T2 adds the refetch of the RIPE metadata templates.
+TEMPLATE_TYPES = aut-num as-set route route6 route-set filter-set peering-set rtr-set inet-rtr inetnum inet6num domain person role mntner organisation irt key-cert
+
+# Read-only GETs, at most one request per second. jq pretty-prints and keeps the output stable.
 templates:
-	@echo "not implemented yet (task T2)"
+	@mkdir -p internal/gen/templates
+	@for t in $(TEMPLATE_TYPES); do \
+		echo "fetch $$t"; \
+		curl -fsS -H 'Accept: application/json' "https://rest.db.ripe.net/metadata/templates/$$t" | jq . > internal/gen/templates/$$t.json.tmp && mv internal/gen/templates/$$t.json.tmp internal/gen/templates/$$t.json || exit 1; \
+		sleep 1; \
+	done

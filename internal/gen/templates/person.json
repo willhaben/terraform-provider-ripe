@@ -1,0 +1,120 @@
+{
+  "link": {
+    "type": "locator",
+    "href": "http://rest.db.ripe.net/metadata/templates/person"
+  },
+  "service": {
+    "name": "getObjectTemplate"
+  },
+  "templates": {
+    "template": [
+      {
+        "type": "person",
+        "source": {
+          "id": "ripe"
+        },
+        "attributes": {
+          "attribute": [
+            {
+              "name": "person",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE",
+              "keys": [
+                "LOOKUP_KEY"
+              ]
+            },
+            {
+              "name": "address",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "phone",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "fax-no",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "e-mail",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "LOOKUP_KEY"
+              ]
+            },
+            {
+              "name": "contact",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "org",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "nic-hdl",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE",
+              "keys": [
+                "PRIMARY_KEY",
+                "LOOKUP_KEY"
+              ]
+            },
+            {
+              "name": "remarks",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "notify",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "mnt-by",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "mnt-ref",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "created",
+              "requirement": "GENERATED",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "last-modified",
+              "requirement": "GENERATED",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "source",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

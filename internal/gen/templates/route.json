@@ -1,0 +1,157 @@
+{
+  "link": {
+    "type": "locator",
+    "href": "http://rest.db.ripe.net/metadata/templates/route"
+  },
+  "service": {
+    "name": "getObjectTemplate"
+  },
+  "templates": {
+    "template": [
+      {
+        "type": "route",
+        "source": {
+          "id": "ripe"
+        },
+        "attributes": {
+          "attribute": [
+            {
+              "name": "route",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE",
+              "keys": [
+                "PRIMARY_KEY",
+                "LOOKUP_KEY"
+              ]
+            },
+            {
+              "name": "descr",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "origin",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE",
+              "keys": [
+                "PRIMARY_KEY",
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "pingable",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "ping-hdl",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "holes",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "org",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "member-of",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "inject",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "aggr-mtd",
+              "requirement": "OPTIONAL",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "aggr-bndry",
+              "requirement": "OPTIONAL",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "export-comps",
+              "requirement": "OPTIONAL",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "components",
+              "requirement": "OPTIONAL",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "remarks",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "notify",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "mnt-lower",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "mnt-routes",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "mnt-by",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "created",
+              "requirement": "GENERATED",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "last-modified",
+              "requirement": "GENERATED",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "source",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

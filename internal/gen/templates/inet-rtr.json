@@ -1,0 +1,141 @@
+{
+  "link": {
+    "type": "locator",
+    "href": "http://rest.db.ripe.net/metadata/templates/inet-rtr"
+  },
+  "service": {
+    "name": "getObjectTemplate"
+  },
+  "templates": {
+    "template": [
+      {
+        "type": "inet-rtr",
+        "source": {
+          "id": "ripe"
+        },
+        "attributes": {
+          "attribute": [
+            {
+              "name": "inet-rtr",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE",
+              "keys": [
+                "PRIMARY_KEY",
+                "LOOKUP_KEY"
+              ]
+            },
+            {
+              "name": "descr",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "alias",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "local-as",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "ifaddr",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "interface",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "peer",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "mp-peer",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "member-of",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "remarks",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "org",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "admin-c",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "tech-c",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "notify",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "mnt-by",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "created",
+              "requirement": "GENERATED",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "last-modified",
+              "requirement": "GENERATED",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "source",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

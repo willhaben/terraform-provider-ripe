@@ -1,0 +1,121 @@
+{
+  "link": {
+    "type": "locator",
+    "href": "http://rest.db.ripe.net/metadata/templates/domain"
+  },
+  "service": {
+    "name": "getObjectTemplate"
+  },
+  "templates": {
+    "template": [
+      {
+        "type": "domain",
+        "source": {
+          "id": "ripe"
+        },
+        "attributes": {
+          "attribute": [
+            {
+              "name": "domain",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE",
+              "keys": [
+                "PRIMARY_KEY",
+                "LOOKUP_KEY"
+              ]
+            },
+            {
+              "name": "descr",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "org",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "admin-c",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "tech-c",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "zone-c",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "nserver",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "ds-rdata",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "remarks",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "notify",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "mnt-by",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "created",
+              "requirement": "GENERATED",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "last-modified",
+              "requirement": "GENERATED",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "source",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

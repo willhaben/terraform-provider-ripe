@@ -1,0 +1,129 @@
+{
+  "link": {
+    "type": "locator",
+    "href": "http://rest.db.ripe.net/metadata/templates/mntner"
+  },
+  "service": {
+    "name": "getObjectTemplate"
+  },
+  "templates": {
+    "template": [
+      {
+        "type": "mntner",
+        "source": {
+          "id": "ripe"
+        },
+        "attributes": {
+          "attribute": [
+            {
+              "name": "mntner",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE",
+              "keys": [
+                "PRIMARY_KEY",
+                "LOOKUP_KEY"
+              ]
+            },
+            {
+              "name": "descr",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "org",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "admin-c",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "tech-c",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "upd-to",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "mnt-nfy",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "auth",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "remarks",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE"
+            },
+            {
+              "name": "notify",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "mnt-by",
+              "requirement": "MANDATORY",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "mnt-ref",
+              "requirement": "OPTIONAL",
+              "cardinality": "MULTIPLE",
+              "keys": [
+                "INVERSE_KEY"
+              ]
+            },
+            {
+              "name": "created",
+              "requirement": "GENERATED",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "last-modified",
+              "requirement": "GENERATED",
+              "cardinality": "SINGLE"
+            },
+            {
+              "name": "source",
+              "requirement": "MANDATORY",
+              "cardinality": "SINGLE"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

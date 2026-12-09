@@ -1,5 +1,15 @@
 package provider
 
+import (
+	"fmt"
+
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
 // AttrSpec describes one attribute of a RIPE object type.
 type AttrSpec struct {
 	// RipeName is the attribute name in the RIPE Database, for example "mnt-by".
@@ -16,6 +26,12 @@ type AttrSpec struct {
 	Computed bool
 	// Sensitive is true when the value must not show in output. Overrides set it.
 	Sensitive bool
+	// ComputedOnly is true when the user cannot set the value. Overrides set it.
+	ComputedOnly bool
+	// AutoKey is true when the value accepts AUTO-n and the server makes the real key. Overrides set it.
+	AutoKey bool
+	// WriteOnly is true when the attribute has write-only companions <name>_wo and <name>_wo_version. Overrides set it.
+	WriteOnly bool
 }
 
 // ObjectSpec describes one RIPE object type.
@@ -26,4 +42,128 @@ type ObjectSpec struct {
 	TfType string
 	// Attrs are the attributes in template order. The provider writes them in this order.
 	Attrs []AttrSpec
+}
+
+const (
+	idAttr               = "id"
+	sourceAttr           = "source"
+	createdAttr          = "created"
+	lastModifiedAttr     = "last-modified"
+	writeOnlySuffix      = "_wo"
+	writeOnlyVersionTail = "_wo_version"
+)
+
+// primaryKeyAttrs returns the primary key attributes in template order.
+func (s ObjectSpec) primaryKeyAttrs() []AttrSpec {
+	var out []AttrSpec
+	for _, a := range s.Attrs {
+		if a.PrimaryKey {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// buildSchema returns the Terraform schema of the object type. Apply overrides to the spec first.
+func (s ObjectSpec) buildSchema() schema.Schema {
+	attrs := map[string]schema.Attribute{
+		idAttr: schema.StringAttribute{
+			Description: "The primary key of the object as the server returns it, for example `AS64500`, or `192.0.2.0/24AS64500` for a route. Use this value for import.",
+			Computed:    true,
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseStateForUnknown(),
+			},
+		},
+	}
+	for _, a := range s.Attrs {
+		attrs[a.TfName] = attrSchema(a)
+		if a.WriteOnly {
+			attrs[a.TfName+writeOnlySuffix] = schema.ListAttribute{
+				Description: fmt.Sprintf("Write-only values of the RIPE attribute `%s`, for example `MD5-PW <hash>`. Terraform does not store them in the plan or the state. The provider sends them after the values of `%s`. Set `%s` to a new number when you change these values. This attribute needs Terraform 1.11 or later.", a.RipeName, a.TfName, a.TfName+writeOnlyVersionTail),
+				ElementType: types.StringType,
+				Optional:    true,
+				Sensitive:   true,
+				WriteOnly:   true,
+			}
+			attrs[a.TfName+writeOnlyVersionTail] = schema.Int64Attribute{
+				Description: fmt.Sprintf("Change this number to send the values of `%s` to the server again. A change causes an in-place update.", a.TfName+writeOnlySuffix),
+				Optional:    true,
+			}
+		}
+	}
+	return schema.Schema{
+		Description: fmt.Sprintf("Manages a RIPE Database `%s` object.", s.RipeType),
+		Attributes:  attrs,
+	}
+}
+
+func attrSchema(a AttrSpec) schema.Attribute {
+	optional := !a.Required && !a.ComputedOnly
+	// The server can change created only when the object is made again, but it changes last-modified on each update.
+	keepState := a.Computed && a.RipeName != lastModifiedAttr && (!a.ComputedOnly || a.RipeName == createdAttr)
+	replace := a.PrimaryKey || a.RipeName == sourceAttr
+	desc := attrDescription(a)
+
+	if a.Multiple {
+		var mods []planmodifier.List
+		if keepState {
+			mods = append(mods, listplanmodifier.UseStateForUnknown())
+		}
+		if replace {
+			mods = append(mods, listplanmodifier.RequiresReplace())
+		}
+		return schema.ListAttribute{
+			Description:   desc,
+			ElementType:   types.StringType,
+			Required:      a.Required,
+			Optional:      optional,
+			Computed:      a.Computed,
+			Sensitive:     a.Sensitive,
+			PlanModifiers: mods,
+		}
+	}
+	var mods []planmodifier.String
+	if keepState {
+		mods = append(mods, stringplanmodifier.UseStateForUnknown())
+	}
+	if replace {
+		mods = append(mods, stringplanmodifier.RequiresReplace())
+	}
+	return schema.StringAttribute{
+		Description:   desc,
+		Required:      a.Required,
+		Optional:      optional,
+		Computed:      a.Computed,
+		Sensitive:     a.Sensitive,
+		PlanModifiers: mods,
+	}
+}
+
+func attrDescription(a AttrSpec) string {
+	switch a.RipeName {
+	case sourceAttr:
+		return "The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its own `source` setting. A change replaces the object."
+	case createdAttr:
+		return "The time when the server made the object. The server sets this value."
+	case lastModifiedAttr:
+		return "The time of the last change to the object. The server sets this value."
+	}
+	d := fmt.Sprintf("The RIPE attribute `%s`.", a.RipeName)
+	if a.Multiple {
+		d += " The provider keeps the order of the items."
+	}
+	if a.PrimaryKey {
+		d += " This attribute is part of the primary key. A change replaces the object."
+	}
+	switch {
+	case a.AutoKey:
+		d += " Set it to `AUTO-1`, or do not set it, and the server makes the key. Then the `id` attribute holds the key from the server."
+	case a.WriteOnly:
+		d += fmt.Sprintf(" Use it for values that are not secret, for example `SSO <email>` or `PGPKEY-<id>`. Put secret values in `%s`. Set at least one of the two. The provider does not read this value from the server, because the server filters it.", a.TfName+writeOnlySuffix)
+	case a.ComputedOnly:
+		d += " The server sets this value."
+	case a.Computed:
+		d += " If you do not set it, the server sets it."
+	}
+	return d
 }

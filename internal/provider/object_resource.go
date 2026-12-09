@@ -1,0 +1,248 @@
+package provider
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/willhaben/terraform-provider-ripe/internal/ripe"
+)
+
+const deleteReason = "Deleted by terraform-provider-ripe"
+
+// routeKeyPattern matches a route id: a prefix (group 1) followed by an AS number such as AS64500 (group 2), in any case.
+var routeKeyPattern = regexp.MustCompile(`(?i)^(.+?)(AS[0-9]+)$`)
+
+var (
+	_ resource.Resource                   = &objectResource{}
+	_ resource.ResourceWithConfigure      = &objectResource{}
+	_ resource.ResourceWithImportState    = &objectResource{}
+	_ resource.ResourceWithModifyPlan     = &objectResource{}
+	_ resource.ResourceWithValidateConfig = &objectResource{}
+)
+
+// providerData is what the provider gives to each resource in Configure.
+type providerData struct {
+	client *ripe.Client
+	// source is the default for the source attribute.
+	source string
+}
+
+// objectResource manages one RIPE object type. Its spec has the overrides applied.
+type objectResource struct {
+	spec ObjectSpec
+	data *providerData
+}
+
+func newObjectResource(spec ObjectSpec) func() resource.Resource {
+	return func() resource.Resource {
+		return &objectResource{spec: spec}
+	}
+}
+
+func (r *objectResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = r.spec.TfType
+}
+
+func (r *objectResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = r.spec.buildSchema()
+}
+
+func (r *objectResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+	data, ok := req.ProviderData.(*providerData)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected provider data", fmt.Sprintf("The provider data has the type %T. This is a bug in the provider.", req.ProviderData))
+		return
+	}
+	r.data = data
+}
+
+// ValidateConfig makes sure that each write-only attribute pair has at least one value. Unknown values pass.
+func (r *objectResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	for _, a := range r.spec.Attrs {
+		if !a.WriteOnly {
+			continue
+		}
+		var plain, wo types.List
+		resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(a.TfName), &plain)...)
+		resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(a.TfName+writeOnlySuffix), &wo)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if plain.IsUnknown() || wo.IsUnknown() {
+			continue
+		}
+		if len(plain.Elements()) == 0 && len(wo.Elements()) == 0 {
+			resp.Diagnostics.AddAttributeError(path.Root(a.TfName), "Missing attribute value",
+				fmt.Sprintf("The RIPE attribute %q is mandatory. Set at least one value in %q or %q.", a.RipeName, a.TfName, a.TfName+writeOnlySuffix))
+		}
+	}
+}
+
+// ModifyPlan sets the provider source on create when the configuration does not set it.
+func (r *objectResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.data == nil || r.data.source == "" {
+		return
+	}
+	var source types.String
+	resp.Diagnostics.Append(resp.Plan.GetAttribute(ctx, path.Root(sourceAttr), &source)...)
+	if resp.Diagnostics.HasError() || !source.IsUnknown() {
+		return
+	}
+	var configSource types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(sourceAttr), &configSource)...)
+	if !configSource.IsNull() {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root(sourceAttr), types.StringValue(r.data.source))...)
+}
+
+func (r *objectResource) client(diags interface{ AddError(string, string) }) *ripe.Client {
+	if r.data == nil || r.data.client == nil {
+		diags.AddError("Provider not configured", "The provider has no RIPE Database client. This is a bug in the provider.")
+		return nil
+	}
+	return r.data.client
+}
+
+// object builds the request object from the plan and the write-only values in the config.
+func (r *objectResource) object(vals values, writeOnly map[string][]string) ripe.Object {
+	source, _ := vals[sourceAttr].(types.String)
+	return ripe.Object{
+		Type:       r.spec.RipeType,
+		Source:     source.ValueString(),
+		Attributes: toAttributes(r.spec, vals, writeOnly),
+	}
+}
+
+func (r *objectResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	c := r.client(&resp.Diagnostics)
+	if c == nil {
+		return
+	}
+	vals, diags := readValues(ctx, req.Plan, r.spec)
+	resp.Diagnostics.Append(diags...)
+	writeOnly, diags := readWriteOnly(ctx, req.Config, r.spec)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	obj, err := c.Create(ctx, r.object(vals, writeOnly))
+	if err != nil {
+		resp.Diagnostics.AddError(fmt.Sprintf("Cannot create %s object", r.spec.RipeType), err.Error())
+		return
+	}
+
+	fillUnknown(r.spec, vals, obj)
+	resp.State.Raw = req.Plan.Raw.Copy()
+	resp.Diagnostics.Append(writeValues(ctx, &resp.State, vals)...)
+}
+
+func (r *objectResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	c := r.client(&resp.Diagnostics)
+	if c == nil {
+		return
+	}
+	prior, diags := readValues(ctx, req.State, r.spec)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	id, _ := prior[idAttr].(types.String)
+	if id.IsNull() || id.IsUnknown() || id.ValueString() == "" {
+		resp.Diagnostics.AddError("Missing id", "The state has no id. Import the object again.")
+		return
+	}
+
+	obj, err := c.Get(ctx, r.spec.RipeType, id.ValueString())
+	if errors.Is(err, ripe.ErrNotFound) {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError(fmt.Sprintf("Cannot read %s object %q", r.spec.RipeType, id.ValueString()), err.Error())
+		return
+	}
+
+	vals := fromAttributes(r.spec, obj.Attributes, prior)
+	vals[idAttr] = id
+	resp.Diagnostics.Append(writeValues(ctx, &resp.State, vals)...)
+}
+
+func (r *objectResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	c := r.client(&resp.Diagnostics)
+	if c == nil {
+		return
+	}
+	vals, diags := readValues(ctx, req.Plan, r.spec)
+	resp.Diagnostics.Append(diags...)
+	writeOnly, diags := readWriteOnly(ctx, req.Config, r.spec)
+	resp.Diagnostics.Append(diags...)
+	var id types.String
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root(idAttr), &id)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// RIPE replaces the whole object, so the request also has the write-only lines from the config.
+	obj, err := c.Update(ctx, id.ValueString(), r.object(vals, writeOnly))
+	if err != nil {
+		resp.Diagnostics.AddError(fmt.Sprintf("Cannot update %s object %q", r.spec.RipeType, id.ValueString()), err.Error())
+		return
+	}
+
+	fillUnknown(r.spec, vals, obj)
+	resp.State.Raw = req.Plan.Raw.Copy()
+	resp.Diagnostics.Append(writeValues(ctx, &resp.State, vals)...)
+}
+
+func (r *objectResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	c := r.client(&resp.Diagnostics)
+	if c == nil {
+		return
+	}
+	var id types.String
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root(idAttr), &id)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	err := c.Delete(ctx, r.spec.RipeType, id.ValueString(), deleteReason)
+	if err != nil && !errors.Is(err, ripe.ErrNotFound) {
+		resp.Diagnostics.AddError(fmt.Sprintf("Cannot delete %s object %q", r.spec.RipeType, id.ValueString()), err.Error())
+	}
+}
+
+// ImportState takes the primary key string as the API returns it. Read fills the other attributes.
+func (r *objectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	keys := r.spec.primaryKeyAttrs()
+	switch len(keys) {
+	case 1:
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(keys[0].TfName), req.ID)...)
+	case 2:
+		// route and route6 have the prefix and the origin as key.
+		m := routeKeyPattern.FindStringSubmatch(req.ID)
+		if m == nil {
+			resp.Diagnostics.AddError("Invalid import id",
+				fmt.Sprintf("The id %q has an incorrect format. Use the prefix followed by the origin, for example 192.0.2.0/24AS64500.", req.ID))
+			return
+		}
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(keys[0].TfName), m[1])...)
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(keys[1].TfName), m[2])...)
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(idAttr), req.ID)...)
+
+	for _, a := range r.spec.Attrs {
+		if a.WriteOnly {
+			resp.Diagnostics.AddWarning(fmt.Sprintf("Set %s in the configuration", a.TfName),
+				fmt.Sprintf("The server filters the RIPE attribute %q, so the import cannot read it. Set %q or %q in the configuration. The next apply sends the values to the server.", a.RipeName, a.TfName, a.TfName+writeOnlySuffix))
+		}
+	}
+}

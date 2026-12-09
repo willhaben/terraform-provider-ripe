@@ -1,0 +1,365 @@
+package provider
+
+import (
+	"cmp"
+	"encoding/json/v2"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/willhaben/terraform-provider-ripe/internal/ripe"
+)
+
+const fakeSource = "TEST"
+
+// fakeAutoKey matches AUTO- followed by digits, in any case.
+var fakeAutoKey = regexp.MustCompile(`(?i)^AUTO-[0-9]+$`)
+
+type fakeAttr struct {
+	Name    string `json:"name"`
+	Value   string `json:"value"`
+	Comment string `json:"comment,omitempty"`
+}
+
+type fakeAttrs struct {
+	Attribute []fakeAttr `json:"attribute"`
+}
+
+type fakeObject struct {
+	Type   string `json:"type,omitempty"`
+	Source struct {
+		ID string `json:"id"`
+	} `json:"source"`
+	PrimaryKey *fakeAttrs `json:"primary-key,omitempty"`
+	Attributes fakeAttrs  `json:"attributes"`
+}
+
+type fakeBody struct {
+	Objects struct {
+		Object []fakeObject `json:"object"`
+	} `json:"objects"`
+}
+
+type fakeError struct {
+	ErrorMessages struct {
+		ErrorMessage []fakeMessage `json:"errormessage"`
+	} `json:"errormessages"`
+}
+
+type fakeMessage struct {
+	Severity string `json:"severity"`
+	Text     string `json:"text"`
+	Args     []struct {
+		Value string `json:"value"`
+	} `json:"args"`
+}
+
+// fakeRIPE is an in-memory RIPE Database. It normalises values and filters auth lines like the real API.
+type fakeRIPE struct {
+	t       *testing.T
+	srv     *httptest.Server
+	mu      sync.Mutex
+	objects map[string][]ripe.Attribute
+	seq     int
+	specs   map[string]ObjectSpec
+}
+
+func newFakeRIPE(t *testing.T) *fakeRIPE {
+	t.Helper()
+	f := &fakeRIPE{t: t, objects: map[string][]ripe.Attribute{}, specs: map[string]ObjectSpec{}}
+	for _, s := range generatedSpecs {
+		f.specs[s.RipeType] = s
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{source}/{type}/{key}", f.handleGet)
+	mux.HandleFunc("POST /{source}/{type}", f.handleCreate)
+	mux.HandleFunc("PUT /{source}/{type}/{key}", f.handleUpdate)
+	mux.HandleFunc("DELETE /{source}/{type}/{key}", f.handleDelete)
+	f.srv = httptest.NewServer(mux)
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+// factories returns provider factories that use the fake server.
+func (f *fakeRIPE) factories() map[string]func() (tfprotov6.ProviderServer, error) {
+	p := &ripeProvider{version: "test", ripeConfig: &ripe.Config{
+		BaseURL:   f.srv.URL,
+		Source:    fakeSource,
+		Passwords: []string{"secret"},
+		RetryWait: time.Millisecond,
+	}}
+	return map[string]func() (tfprotov6.ProviderServer, error){
+		"ripe": providerserver.NewProtocol6WithError(p),
+	}
+}
+
+func storeKey(objType, key string) string {
+	return objType + " " + strings.ToUpper(key)
+}
+
+// stored returns a copy of the unfiltered attributes, or nil.
+func (f *fakeRIPE) stored(objType, key string) []ripe.Attribute {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.objects[storeKey(objType, key)])
+}
+
+// values returns the stored values of one attribute name.
+func (f *fakeRIPE) values(objType, key, name string) []string {
+	var out []string
+	for _, a := range f.stored(objType, key) {
+		if a.Name == name {
+			out = append(out, a.Value)
+		}
+	}
+	return out
+}
+
+// setValue changes one stored single-valued attribute, as a change outside Terraform does.
+func (f *fakeRIPE) setValue(objType, key, name, value string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	attrs := f.objects[storeKey(objType, key)]
+	for i := range attrs {
+		if attrs[i].Name == name {
+			attrs[i].Value = value
+		}
+	}
+}
+
+func (f *fakeRIPE) remove(objType, key string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.objects, storeKey(objType, key))
+}
+
+func (f *fakeRIPE) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.objects)
+}
+
+func writeFakeError(w http.ResponseWriter, status int, text string, args ...string) {
+	var body fakeError
+	m := fakeMessage{Severity: "Error", Text: text}
+	for _, a := range args {
+		m.Args = append(m.Args, struct {
+			Value string `json:"value"`
+		}{a})
+	}
+	body.ErrorMessages.ErrorMessage = []fakeMessage{m, {Severity: "Warning", Text: "This is a warning"}}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.MarshalWrite(w, body)
+}
+
+func (f *fakeRIPE) checkRequest(w http.ResponseWriter, r *http.Request, write bool) (ObjectSpec, bool) {
+	if r.PathValue("source") != fakeSource {
+		writeFakeError(w, http.StatusBadRequest, "Invalid source %s", r.PathValue("source"))
+		return ObjectSpec{}, false
+	}
+	spec, ok := f.specs[r.PathValue("type")]
+	if !ok {
+		writeFakeError(w, http.StatusBadRequest, "Invalid object type: %s", r.PathValue("type"))
+		return ObjectSpec{}, false
+	}
+	if write && r.URL.Query().Get("password") != "secret" {
+		writeFakeError(w, http.StatusUnauthorized, "Authorisation failed")
+		return ObjectSpec{}, false
+	}
+	return spec, true
+}
+
+func (f *fakeRIPE) writeObject(w http.ResponseWriter, spec ObjectSpec, attrs []ripe.Attribute) {
+	obj := fakeObject{Type: spec.RipeType, PrimaryKey: &fakeAttrs{}}
+	obj.Source.ID = fakeSource
+	for _, a := range attrs {
+		if a.Name == "auth" && a.Value != "" {
+			// The API hides auth values. It keeps the first word, for example MD5-PW or SSO.
+			a = ripe.Attribute{Name: a.Name, Value: strings.Fields(a.Value)[0], Comment: "Filtered"}
+		}
+		obj.Attributes.Attribute = append(obj.Attributes.Attribute, fakeAttr(a))
+	}
+	for _, k := range spec.primaryKeyAttrs() {
+		for _, a := range attrs {
+			if a.Name == k.RipeName {
+				obj.PrimaryKey.Attribute = append(obj.PrimaryKey.Attribute, fakeAttr{Name: a.Name, Value: a.Value})
+				break
+			}
+		}
+	}
+	var body fakeBody
+	body.Objects.Object = []fakeObject{obj}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.MarshalWrite(w, body)
+}
+
+func (f *fakeRIPE) handleGet(w http.ResponseWriter, r *http.Request) {
+	spec, ok := f.checkRequest(w, r, false)
+	if !ok {
+		return
+	}
+	attrs := f.stored(spec.RipeType, r.PathValue("key"))
+	if attrs == nil {
+		writeFakeError(w, http.StatusNotFound, "ERROR:101: no entries found")
+		return
+	}
+	f.writeObject(w, spec, attrs)
+}
+
+// readBody decodes and normalises the request object. It writes an error and returns nil on failure.
+func (f *fakeRIPE) readBody(w http.ResponseWriter, r *http.Request, spec ObjectSpec) []ripe.Attribute {
+	var body fakeBody
+	if err := json.UnmarshalRead(r.Body, &body); err != nil || len(body.Objects.Object) != 1 {
+		writeFakeError(w, http.StatusBadRequest, "Invalid request body")
+		return nil
+	}
+	obj := body.Objects.Object[0]
+	if obj.Source.ID != fakeSource {
+		writeFakeError(w, http.StatusBadRequest, "Unrecognized source: %s", obj.Source.ID)
+		return nil
+	}
+	var attrs []ripe.Attribute
+	for _, a := range obj.Attributes.Attribute {
+		if a.Name == createdAttr || a.Name == lastModifiedAttr {
+			continue
+		}
+		value, comment, _ := strings.Cut(a.Value, "#")
+		value = strings.Join(strings.Fields(value), " ")
+		comment = cmp.Or(strings.TrimSpace(comment), a.Comment)
+		if a.Name == "aut-num" || a.Name == "origin" {
+			value = strings.ToUpper(value)
+		}
+		attrs = append(attrs, ripe.Attribute{Name: a.Name, Value: value, Comment: comment})
+	}
+	for _, a := range spec.Attrs {
+		if a.Required && !slices.ContainsFunc(attrs, func(x ripe.Attribute) bool { return x.Name == a.RipeName }) {
+			writeFakeError(w, http.StatusBadRequest, "Mandatory attribute \"%s\" is missing", a.RipeName)
+			return nil
+		}
+	}
+	return attrs
+}
+
+// finish adds the server-made values: AUTO keys, status and timestamps before source.
+func (f *fakeRIPE) finish(spec ObjectSpec, attrs []ripe.Attribute, created string) []ripe.Attribute {
+	f.seq++
+	stamp := fmt.Sprintf("2026-12-09T10:%02d:00Z", f.seq)
+	if created == "" {
+		created = stamp
+	}
+	for i, a := range attrs {
+		if fakeAutoKey.MatchString(a.Value) && (a.Name == "nic-hdl" || a.Name == "organisation") {
+			attrs[i].Value = fmt.Sprintf("FK%d-TEST", f.seq)
+			if a.Name == "organisation" {
+				attrs[i].Value = "ORG-" + attrs[i].Value
+			}
+		}
+	}
+	if spec.RipeType == "aut-num" && !slices.ContainsFunc(attrs, func(x ripe.Attribute) bool { return x.Name == "status" }) {
+		attrs = append(attrs, ripe.Attribute{Name: "status", Value: "OTHER"})
+	}
+	i := slices.IndexFunc(attrs, func(x ripe.Attribute) bool { return x.Name == sourceAttr })
+	return slices.Insert(attrs, i, ripe.Attribute{Name: createdAttr, Value: created}, ripe.Attribute{Name: lastModifiedAttr, Value: stamp})
+}
+
+func (f *fakeRIPE) keyOf(spec ObjectSpec, attrs []ripe.Attribute) string {
+	var b strings.Builder
+	for _, k := range spec.primaryKeyAttrs() {
+		for _, a := range attrs {
+			if a.Name == k.RipeName {
+				b.WriteString(a.Value)
+				break
+			}
+		}
+	}
+	return b.String()
+}
+
+func (f *fakeRIPE) handleCreate(w http.ResponseWriter, r *http.Request) {
+	spec, ok := f.checkRequest(w, r, true)
+	if !ok {
+		return
+	}
+	attrs := f.readBody(w, r, spec)
+	if attrs == nil {
+		return
+	}
+	f.mu.Lock()
+	attrs = f.finish(spec, attrs, "")
+	k := storeKey(spec.RipeType, f.keyOf(spec, attrs))
+	_, exists := f.objects[k]
+	if !exists {
+		f.objects[k] = attrs
+	}
+	f.mu.Unlock()
+	if exists {
+		writeFakeError(w, http.StatusBadRequest, "Enforced new keyword specified, but the object already exists in the database")
+		return
+	}
+	f.writeObject(w, spec, attrs)
+}
+
+func (f *fakeRIPE) handleUpdate(w http.ResponseWriter, r *http.Request) {
+	spec, ok := f.checkRequest(w, r, true)
+	if !ok {
+		return
+	}
+	attrs := f.readBody(w, r, spec)
+	if attrs == nil {
+		return
+	}
+	key := r.PathValue("key")
+	f.mu.Lock()
+	old, exists := f.objects[storeKey(spec.RipeType, key)]
+	if exists {
+		created := ""
+		for _, a := range old {
+			if a.Name == createdAttr {
+				created = a.Value
+			}
+		}
+		attrs = f.finish(spec, attrs, created)
+		if !strings.EqualFold(f.keyOf(spec, attrs), key) {
+			f.mu.Unlock()
+			writeFakeError(w, http.StatusBadRequest, "Primary key %s does not match the object", key)
+			return
+		}
+		f.objects[storeKey(spec.RipeType, key)] = attrs
+	}
+	f.mu.Unlock()
+	if !exists {
+		writeFakeError(w, http.StatusNotFound, "ERROR:101: no entries found")
+		return
+	}
+	f.writeObject(w, spec, attrs)
+}
+
+func (f *fakeRIPE) handleDelete(w http.ResponseWriter, r *http.Request) {
+	spec, ok := f.checkRequest(w, r, true)
+	if !ok {
+		return
+	}
+	if r.URL.Query().Get("reason") == "" {
+		writeFakeError(w, http.StatusBadRequest, "Reason is missing")
+		return
+	}
+	k := storeKey(spec.RipeType, r.PathValue("key"))
+	f.mu.Lock()
+	attrs, exists := f.objects[k]
+	delete(f.objects, k)
+	f.mu.Unlock()
+	if !exists {
+		writeFakeError(w, http.StatusNotFound, "ERROR:101: no entries found")
+		return
+	}
+	f.writeObject(w, spec, attrs)
+}

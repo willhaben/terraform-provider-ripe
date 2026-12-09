@@ -1,0 +1,344 @@
+package provider
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+)
+
+// checkStored compares the stored values of one attribute with want.
+func checkStored(f *fakeRIPE, objType, key, name string, want ...string) resource.TestCheckFunc {
+	return func(*terraform.State) error {
+		got := f.values(objType, key, name)
+		if !slices.Equal(got, want) {
+			return fmt.Errorf("stored %s %s %s = %q, want %q", objType, key, name, got, want)
+		}
+		return nil
+	}
+}
+
+// checkStateHasNo fails when any attribute in the state holds text.
+func checkStateHasNo(text string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		for name, rs := range s.RootModule().Resources {
+			for k, v := range rs.Primary.Attributes {
+				if strings.Contains(v, text) {
+					return fmt.Errorf("%s.%s holds %q", name, k, text)
+				}
+			}
+		}
+		return nil
+	}
+}
+
+func checkEmpty(f *fakeRIPE) resource.TestCheckFunc {
+	return func(*terraform.State) error {
+		if n := f.count(); n != 0 {
+			return fmt.Errorf("fake server has %d objects after destroy", n)
+		}
+		return nil
+	}
+}
+
+func autNumConfig(asName string, remarks ...string) string {
+	return fmt.Sprintf(`
+resource "ripe_aut_num" "test" {
+  aut_num = "as64500"
+  as_name = %q
+  remarks = %s
+  admin_c = ["FK1-TEST"]
+  tech_c  = ["FK1-TEST"]
+  mnt_by  = ["TEST-MNT"]
+}
+`, asName, hclList(remarks))
+}
+
+func hclList(items []string) string {
+	q := make([]string, len(items))
+	for i, s := range items {
+		q[i] = fmt.Sprintf("%q", s)
+	}
+	return "[" + strings.Join(q, ", ") + "]"
+}
+
+func TestResourceAutNumLifecycle(t *testing.T) {
+	f := newFakeRIPE(t)
+	const name = "ripe_aut_num.test"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				// The server changes case, spacing and comments. The plan after apply must stay empty.
+				Config: autNumConfig("EXAMPLE-AS", "first   remark", "second # with comment"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "id", "AS64500"),
+					resource.TestCheckResourceAttr(name, "aut_num", "as64500"),
+					resource.TestCheckResourceAttr(name, "source", fakeSource),
+					resource.TestCheckResourceAttr(name, "status", "OTHER"),
+					resource.TestCheckResourceAttr(name, "remarks.0", "first   remark"),
+					resource.TestCheckResourceAttrSet(name, "created"),
+					resource.TestCheckResourceAttrSet(name, "last_modified"),
+					checkStored(f, "aut-num", "AS64500", "remarks", "first remark", "second"),
+					checkStored(f, "aut-num", "AS64500", "source", fakeSource),
+				),
+			},
+			{
+				ResourceName:            name,
+				ImportState:             true,
+				ImportStateId:           "AS64500",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"aut_num", "remarks"},
+			},
+			{
+				Config: autNumConfig("EXAMPLE-AS", "changed"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate)},
+				},
+				Check: checkStored(f, "aut-num", "AS64500", "remarks", "changed"),
+			},
+			{
+				// A change outside Terraform shows up as drift.
+				PreConfig:          func() { f.setValue("aut-num", "AS64500", "as-name", "OTHER-AS") },
+				Config:             autNumConfig("EXAMPLE-AS", "changed"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+			{
+				Config: autNumConfig("EXAMPLE-AS", "changed"),
+				Check:  checkStored(f, "aut-num", "AS64500", "as-name", "EXAMPLE-AS"),
+			},
+			{
+				// Read removes an object that is gone, so the plan creates it again.
+				PreConfig:          func() { f.remove("aut-num", "AS64500") },
+				Config:             autNumConfig("EXAMPLE-AS", "changed"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+}
+
+const personBody = `
+  address = ["Street 1"]
+  phone   = ["+43 1 234 5678"]
+  e_mail  = ["john@example.net"]
+  mnt_by  = ["TEST-MNT"]
+`
+
+func TestResourcePersonAutoKey(t *testing.T) {
+	f := newFakeRIPE(t)
+	config := func(remark string) string {
+		return fmt.Sprintf(`
+resource "ripe_person" "computed" {
+  person = "John Doe"
+%s
+}
+
+resource "ripe_person" "auto" {
+  person  = "Jane Doe"
+  nic_hdl = "AUTO-1"
+  remarks = [%q]
+%s
+}
+`, personBody, remark, personBody)
+	}
+	handle := regexp.MustCompile(`^FK[0-9]+-TEST$`)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				Config: config("one"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestMatchResourceAttr("ripe_person.computed", "id", handle),
+					resource.TestCheckResourceAttrPair("ripe_person.computed", "id", "ripe_person.computed", "nic_hdl"),
+					resource.TestMatchResourceAttr("ripe_person.auto", "id", handle),
+					resource.TestCheckResourceAttr("ripe_person.auto", "nic_hdl", "AUTO-1"),
+				),
+			},
+			{
+				// The update uses the key from the server, not AUTO-1.
+				Config: config("two"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("ripe_person.auto", plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("ripe_person.auto", "nic_hdl", "AUTO-1"),
+					resource.TestCheckResourceAttr("ripe_person.auto", "remarks.0", "two"),
+				),
+			},
+			{
+				ResourceName:      "ripe_person.computed",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+func routeConfig(origin string) string {
+	return fmt.Sprintf(`
+resource "ripe_route" "test" {
+  route  = "192.0.2.0/24"
+  origin = %q
+  descr  = ["Example route"]
+  mnt_by = ["TEST-MNT"]
+}
+`, origin)
+}
+
+func TestResourceRouteKey(t *testing.T) {
+	f := newFakeRIPE(t)
+	const name = "ripe_route.test"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				Config: routeConfig("AS64500"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "id", "192.0.2.0/24AS64500"),
+					checkStored(f, "route", "192.0.2.0/24AS64500", "origin", "AS64500"),
+				),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				ResourceName:  name,
+				ImportState:   true,
+				ImportStateId: "192.0.2.0/24",
+				ExpectError:   regexp.MustCompile(`incorrect format`),
+			},
+			{
+				Config: routeConfig("AS64501"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(name, plancheck.ResourceActionDestroyBeforeCreate)},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "id", "192.0.2.0/24AS64501"),
+					checkStored(f, "route", "192.0.2.0/24AS64500", "origin"),
+					checkStored(f, "route", "192.0.2.0/24AS64501", "origin", "AS64501"),
+				),
+			},
+		},
+	})
+}
+
+func mntnerConfig(hash string, version int, remarks ...string) string {
+	return fmt.Sprintf(`
+resource "ripe_mntner" "test" {
+  mntner          = "EXAMPLE-MNT"
+  admin_c         = ["FK1-TEST"]
+  upd_to          = ["noc@example.net"]
+  mnt_by          = ["EXAMPLE-MNT"]
+  remarks         = %s
+  auth            = ["SSO noc@example.net"]
+  auth_wo         = ["MD5-PW %s"]
+  auth_wo_version = %d
+}
+`, hclList(remarks), hash, version)
+}
+
+func TestResourceMntnerWriteOnlyAuth(t *testing.T) {
+	f := newFakeRIPE(t)
+	const name = "ripe_mntner.test"
+	const hash1, hash2 = "$1$salt$firsthash", "$1$salt$secondhash"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				Config: mntnerConfig(hash1, 1),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr(name, "auth_wo.#"),
+					resource.TestCheckResourceAttr(name, "auth.0", "SSO noc@example.net"),
+					checkStateHasNo("hash"),
+					checkStored(f, "mntner", "EXAMPLE-MNT", "auth", "SSO noc@example.net", "MD5-PW "+hash1),
+				),
+			},
+			{
+				Config: mntnerConfig(hash2, 2),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkStateHasNo("hash"),
+					checkStored(f, "mntner", "EXAMPLE-MNT", "auth", "SSO noc@example.net", "MD5-PW "+hash2),
+				),
+			},
+			{
+				// Each PUT replaces the whole object, so it must send the write-only lines again.
+				Config: mntnerConfig(hash2, 2, "new remark"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkStored(f, "mntner", "EXAMPLE-MNT", "remarks", "new remark"),
+					checkStored(f, "mntner", "EXAMPLE-MNT", "auth", "SSO noc@example.net", "MD5-PW "+hash2),
+				),
+			},
+			{
+				ResourceName:            name,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"auth", "auth_wo_version"},
+			},
+		},
+	})
+}
+
+func TestResourceMntnerNeedsAuth(t *testing.T) {
+	f := newFakeRIPE(t)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "ripe_mntner" "test" {
+  mntner  = "EXAMPLE-MNT"
+  admin_c = ["FK1-TEST"]
+  upd_to  = ["noc@example.net"]
+  mnt_by  = ["EXAMPLE-MNT"]
+}
+`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`Set at least one value`),
+			},
+		},
+	})
+}
+
+func TestResourceAPIError(t *testing.T) {
+	f := newFakeRIPE(t)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		Steps: []resource.TestStep{
+			{
+				// The server keeps one object per key, so the second create fails with the API message.
+				Config: `
+resource "ripe_as_set" "a" {
+  as_set  = "AS-EXAMPLE"
+  tech_c  = ["FK1-TEST"]
+  admin_c = ["FK1-TEST"]
+  mnt_by  = ["TEST-MNT"]
+}
+
+resource "ripe_as_set" "b" {
+  as_set  = "as-example"
+  tech_c  = ["FK1-TEST"]
+  admin_c = ["FK1-TEST"]
+  mnt_by  = ["TEST-MNT"]
+}
+`,
+				ExpectError: regexp.MustCompile(`object already exists`),
+			},
+		},
+	})
+}

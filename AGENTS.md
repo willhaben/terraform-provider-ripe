@@ -248,9 +248,11 @@ Write `examples/provider/provider.tf` and `examples/resources/ripe_<type>/resour
 
 `data "ripe_object"` with `type` and `key` inputs and a computed `attributes` list of `{name, value, comment}` objects. Reuses the client `Get`.
 
-### T8 CI (todo, sonnet, deps: T0)
+### T8 CI (done, sonnet, deps: T0)
 
 Use GitHub Actions. Workflow `test.yml` runs on push and pull request. It runs `go build`, `go vet`, `golangci-lint` and `go test ./...`. It also checks that `go generate ./...` and `make docs` leave no diff. Workflow `release.yml` runs on tags `v*`. It runs GoReleaser with GPG signing, as in the HashiCorp scaffolding repo. The Terraform Registry needs signed releases. The user must add the secrets `GPG_PRIVATE_KEY` and `PASSPHRASE`, and register the public key in the registry. Do not make these secrets yourself.
+
+T8 decisions: Every third-party action is pinned to a full commit SHA with a version comment: `actions/checkout` v7.0.1, `actions/setup-go` v7.1.0, `golangci/golangci-lint-action` v9.3.0 (with `version: latest`), `crazy-max/ghaction-import-gpg` v7.1.0, `goreleaser/goreleaser-action` v7.3.0. Dependabot updates the pins each week. `test.yml` has the permission `contents: read`, and `release.yml` has `contents: write`. CI does not run acceptance tests. The `generated` job runs `go generate ./...` and `make docs`. It fails when `git status --porcelain` shows any change, also new files. So `docs/index.md` is committed, and each docs change must be committed. Before the first release, the user must add the repository secrets `GPG_PRIVATE_KEY` and `PASSPHRASE`, and add the public key to the Terraform Registry account. The signing key question below stays open.
 
 ## Open questions for the user
 

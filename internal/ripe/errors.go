@@ -1,0 +1,82 @@
+package ripe
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+)
+
+// ErrNotFound is returned when the API answers 404.
+var ErrNotFound = errors.New("ripe: object not found")
+
+// Message is one entry of the API errormessages list.
+type Message struct {
+	Severity string
+	Text     string
+}
+
+// APIError is a failed API call. Messages holds the Error severity messages with their arguments filled in.
+type APIError struct {
+	StatusCode int
+	Method     string
+	Path       string
+	Messages   []Message
+}
+
+func (e *APIError) Error() string {
+	var texts []string
+	for _, m := range e.Messages {
+		texts = append(texts, m.Text)
+	}
+	detail := strings.Join(texts, "; ")
+	if detail == "" {
+		detail = http.StatusText(e.StatusCode)
+	}
+	return fmt.Sprintf("ripe: %s %s: status %d: %s", e.Method, e.Path, e.StatusCode, detail)
+}
+
+// Is makes errors.Is(err, ErrNotFound) true for a 404 answer.
+func (e *APIError) Is(target error) bool {
+	return target == ErrNotFound && e.StatusCode == http.StatusNotFound
+}
+
+// formatMessage fills the %s placeholders of text with args, in order.
+func formatMessage(text string, args []string) string {
+	var b strings.Builder
+	next := 0
+	for i := 0; i < len(text); i++ {
+		if text[i] == '%' && i+1 < len(text) {
+			switch text[i+1] {
+			case 's':
+				if next < len(args) {
+					b.WriteString(args[next])
+					next++
+				}
+				i++
+				continue
+			case '%':
+				b.WriteByte('%')
+				i++
+				continue
+			}
+		}
+		b.WriteByte(text[i])
+	}
+	return b.String()
+}
+
+func errorMessages(body *wireBody) []Message {
+	var out []Message
+	for _, m := range body.ErrorMessages.ErrorMessage {
+		if !strings.EqualFold(m.Severity, "Error") {
+			continue
+		}
+		args := make([]string, len(m.Args))
+		for i, a := range m.Args {
+			args[i] = a.Value
+		}
+		out = append(out, Message{Severity: m.Severity, Text: formatMessage(m.Text, args)})
+	}
+	return out
+}

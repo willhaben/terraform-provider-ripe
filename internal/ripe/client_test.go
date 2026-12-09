@@ -1,0 +1,351 @@
+package ripe
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+const okBody = `{"objects":{"object":[{"type":"aut-num","source":{"id":"TEST"},
+"primary-key":{"attribute":[{"name":"aut-num","value":"AS64500"}]},
+"attributes":{"attribute":[
+{"name":"aut-num","value":"AS64500"},
+{"name":"remarks","value":"hello","comment":"c1","link":{"type":"locator","href":"x"}}]}}]}}`
+
+func newTestClient(t *testing.T, h http.HandlerFunc, mod func(*Config)) *Client {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	cfg := Config{BaseURL: srv.URL, Source: "TEST", Version: "1.2.3", RetryWait: time.Millisecond}
+	if mod != nil {
+		mod(&cfg)
+	}
+	return New(cfg)
+}
+
+func TestGet(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/TEST/aut-num/AS64500" || r.URL.RawQuery != "unfiltered" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.String())
+		}
+		if got := r.Header.Get("Accept"); got != "application/json" {
+			t.Errorf("Accept = %q", got)
+		}
+		if got := r.Header.Get("User-Agent"); got != "terraform-provider-ripe/1.2.3" {
+			t.Errorf("User-Agent = %q", got)
+		}
+		if got := r.Header.Get("Authorization"); got != "" {
+			t.Errorf("Authorization = %q, want empty", got)
+		}
+		_, _ = io.WriteString(w, okBody)
+	}, nil)
+
+	obj, err := c.Get(context.Background(), "aut-num", "AS64500")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obj.Type != "aut-num" || obj.Source != "TEST" {
+		t.Errorf("type/source = %q/%q", obj.Type, obj.Source)
+	}
+	if len(obj.PrimaryKey) != 1 || obj.PrimaryKey[0].Value != "AS64500" {
+		t.Errorf("primary key = %+v", obj.PrimaryKey)
+	}
+	want := []Attribute{{Name: "aut-num", Value: "AS64500"}, {Name: "remarks", Value: "hello", Comment: "c1"}}
+	if len(obj.Attributes) != 2 || obj.Attributes[0] != want[0] || obj.Attributes[1] != want[1] {
+		t.Errorf("attributes = %+v", obj.Attributes)
+	}
+}
+
+func TestCreateBodyShape(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/TEST/aut-num" || r.URL.RawQuery != "" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.String())
+		}
+		if got := r.Header.Get("Content-Type"); got != "application/json" {
+			t.Errorf("Content-Type = %q", got)
+		}
+		raw, _ := io.ReadAll(r.Body)
+		want := `{"objects":{"object":[{"source":{"id":"TEST"},"attributes":{"attribute":[` +
+			`{"name":"aut-num","value":"AS64500"},{"name":"remarks","value":"hi","comment":"why"}]}}]}}`
+		if string(raw) != want {
+			t.Errorf("body = %s\nwant   %s", raw, want)
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, okBody)
+	}, nil)
+
+	obj, err := c.Create(context.Background(), Object{
+		Type: "aut-num",
+		Attributes: []Attribute{
+			{Name: "aut-num", Value: "AS64500"},
+			{Name: "remarks", Value: "hi", Comment: "why"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obj.PrimaryKey[0].Value != "AS64500" {
+		t.Errorf("primary key = %+v", obj.PrimaryKey)
+	}
+}
+
+func TestCreateExplicitSource(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		var body wireRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if got := body.Objects.Object[0].Source.ID; got != "OTHER" {
+			t.Errorf("source = %q", got)
+		}
+		_, _ = io.WriteString(w, okBody)
+	}, nil)
+	if _, err := c.Create(context.Background(), Object{Type: "aut-num", Source: "OTHER"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpdate(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut || r.URL.Path != "/TEST/as-set/AS-FOO" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.String())
+		}
+		_, _ = io.WriteString(w, okBody)
+	}, nil)
+	if _, err := c.Update(context.Background(), "AS-FOO", Object{Type: "as-set"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDelete(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete || r.URL.Path != "/TEST/aut-num/AS64500" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.String())
+		}
+		if got := r.URL.Query().Get("reason"); got != "no longer & needed" {
+			t.Errorf("reason = %q", got)
+		}
+		_, _ = io.WriteString(w, okBody)
+	}, nil)
+	if err := c.Delete(context.Background(), "aut-num", "AS64500", "no longer & needed"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAPIKeyHeader(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Basic QUJDOjEyMw==" {
+			t.Errorf("Authorization = %q", got)
+		}
+		_, _ = io.WriteString(w, okBody)
+	}, func(cfg *Config) { cfg.APIKey = "QUJDOjEyMw==" })
+	if _, err := c.Get(context.Background(), "aut-num", "AS64500"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPasswordQueryParams(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		got := r.URL.Query()["password"]
+		if len(got) != 2 || got[0] != "s3cr&t" || got[1] != "other pw" {
+			t.Errorf("passwords = %q", got)
+		}
+		if r.Method == http.MethodDelete && r.URL.Query().Get("reason") != "bye" {
+			t.Errorf("reason lost: %s", r.URL.RawQuery)
+		}
+		_, _ = io.WriteString(w, okBody)
+	}, func(cfg *Config) { cfg.Passwords = []string{"s3cr&t", "other pw"} })
+
+	ctx := context.Background()
+	if _, err := c.Create(ctx, Object{Type: "aut-num"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Delete(ctx, "aut-num", "AS64500", "bye"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPathEscaping(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.EscapedPath(); got != "/TEST/route/192.0.2.0%2F24AS64500" {
+			t.Errorf("escaped path = %q", got)
+		}
+		if got := r.URL.Path; got != "/TEST/route/192.0.2.0/24AS64500" {
+			t.Errorf("decoded path = %q", got)
+		}
+		_, _ = io.WriteString(w, okBody)
+	}, nil)
+	if _, err := c.Get(context.Background(), "route", "192.0.2.0/24AS64500"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNotFound(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[{"severity":"Error","text":"ERROR:101: no such entry found"}]}}`)
+	}, nil)
+	_, err := c.Get(context.Background(), "aut-num", "AS1")
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 404 {
+		t.Errorf("err = %#v", err)
+	}
+}
+
+func TestErrorMessageFormatting(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[
+{"severity":"Error","text":"Mandatory attribute \"%s\" is missing in object \"%s\"","args":[{"value":"mnt-by"},{"value":"aut-num"}]},
+{"severity":"Warning","text":"Warning only %s","args":[{"value":"x"}]},
+{"severity":"Error","text":"100%% sure about %s","args":[{"value":"this"}]}]}}`)
+	}, nil)
+	_, err := c.Create(context.Background(), Object{Type: "aut-num"})
+	if err == nil {
+		t.Fatal("want error")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		`Mandatory attribute "mnt-by" is missing in object "aut-num"`,
+		`100% sure about this`,
+		"status 400",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error %q lacks %q", msg, want)
+		}
+	}
+	if strings.Contains(msg, "Warning only") {
+		t.Errorf("error %q has a warning", msg)
+	}
+	if errors.Is(err, ErrNotFound) {
+		t.Error("400 must not map to ErrNotFound")
+	}
+}
+
+func TestRetryOn503ThenSuccess(t *testing.T) {
+	var calls atomic.Int32
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(raw), `"aut-num"`) {
+			t.Errorf("body not resent on retry: %q", raw)
+		}
+		_, _ = io.WriteString(w, okBody)
+	}, nil)
+	_, err := c.Create(context.Background(), Object{Type: "aut-num", Attributes: []Attribute{{Name: "aut-num", Value: "AS1"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := calls.Load(); got != 3 {
+		t.Errorf("calls = %d, want 3", got)
+	}
+}
+
+func TestRetryGivesUpAfterThreeTries(t *testing.T) {
+	var calls atomic.Int32
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+	}, nil)
+	_, err := c.Get(context.Background(), "aut-num", "AS1")
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 429 {
+		t.Fatalf("err = %v", err)
+	}
+	if got := calls.Load(); got != 3 {
+		t.Errorf("calls = %d, want 3", got)
+	}
+}
+
+func TestNoRetryOn4xx(t *testing.T) {
+	var calls atomic.Int32
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}, nil)
+	if _, err := c.Get(context.Background(), "aut-num", "AS1"); err == nil {
+		t.Fatal("want error")
+	}
+	if got := calls.Load(); got != 1 {
+		t.Errorf("calls = %d, want 1", got)
+	}
+}
+
+func TestRetryStopsOnContextCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		w.WriteHeader(http.StatusBadGateway)
+	}, func(cfg *Config) { cfg.RetryWait = time.Hour })
+	if _, err := c.Get(ctx, "aut-num", "AS1"); err == nil {
+		t.Fatal("want error")
+	}
+}
+
+func TestPasswordRedaction(t *testing.T) {
+	const pw = "hunter2&x"
+	const key = "QUJDOjEyMw=="
+	check := func(t *testing.T, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatal("want error")
+		}
+		for _, secret := range []string{pw, "hunter2%26x", key} {
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("error %q leaks %q", err, secret)
+			}
+		}
+	}
+	mod := func(cfg *Config) { cfg.Passwords = []string{pw}; cfg.APIKey = key }
+
+	t.Run("api error echoes secrets", func(t *testing.T) {
+		c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[{"severity":"Error","text":"bad %s and `+key+`","args":[{"value":"`+pw+`"}]}]}}`)
+		}, mod)
+		_, err := c.Get(context.Background(), "aut-num", "AS1")
+		check(t, err)
+		if !strings.Contains(err.Error(), redacted) {
+			t.Errorf("error %q lacks the redaction marker", err)
+		}
+	})
+
+	t.Run("transport error", func(t *testing.T) {
+		srv := httptest.NewServer(http.NotFoundHandler())
+		base := srv.URL
+		srv.Close()
+		c := New(Config{BaseURL: base, Source: "TEST", Passwords: []string{pw}, APIKey: key, RetryWait: time.Millisecond})
+		_, err := c.Get(context.Background(), "aut-num", "AS1")
+		check(t, err)
+	})
+}
+
+func TestEmptyArguments(t *testing.T) {
+	c := New(Config{})
+	if _, err := c.Get(context.Background(), "", "x"); err == nil {
+		t.Error("empty type: want error")
+	}
+	if _, err := c.Get(context.Background(), "aut-num", ""); err == nil {
+		t.Error("empty key: want error")
+	}
+}
+
+func TestDefaults(t *testing.T) {
+	c := New(Config{})
+	if c.baseURL != ProductionURL || c.source != "RIPE" || c.userAgent != "terraform-provider-ripe/dev" {
+		t.Errorf("defaults = %q %q %q", c.baseURL, c.source, c.userAgent)
+	}
+}

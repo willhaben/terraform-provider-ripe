@@ -14,7 +14,10 @@ This file is the plan and the rules for agents. Each task in "Tasks" is a unit t
 - Commit messages: Conventional Commits, for example `feat: add ripe_aut_num`.
 - PR descriptions: a `# Why` section with a short paragraph on the concept and motivation, up to 60 words (about 20 is best), with no per-file or per-value detail. Add a `# How` section only when it gives context the diff does not show: at most two paragraphs of up to 60 words each. Put test evidence in `# How`.
 - Do not hand-write per-object Go code that the generator (task T2) can produce.
-- Every task ends with `go build ./... && go vet ./... && go test ./...` green. Do not run acceptance tests (`TF_ACC=1`) unless the task says so.
+- Every task ends with these checks green: `go generate ./... && go build ./... && go vet ./... && go test ./...`, then `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run`, then `make docs`. After `go generate` and `make docs`, `git status` must show no change that you did not commit; CI fails on it. Do not run acceptance tests (`TF_ACC=1`) unless the task says so.
+- Write modern Go for the Go version in `go.mod`. If your tool has the JetBrains Modern Go Guidelines (`use-modern-go` skill or its CLI), check each Go file with it before you edit it, and follow its guidelines. Keep existing `encoding/json` code; use `encoding/json/v2` for new JSON code.
+- Use the fake RIPE server in `internal/provider/fake_ripe_test.go` for provider tests. Extend it when a test needs more RIPE behaviour.
+- Git workflow: do each task on its own branch from the current `main`, for example `feat/t4-provider-config`. Commit there. Do not push: pushes need a hardware key that only the user has. The reviewer merges the branch into `main`, and the user pushes. There are no pull requests while the user is the only contributor. Use pull requests when other people start to contribute.
 - Never call the production RIPE Database (`rest.db.ripe.net`) from tests or scripts with write methods. Use the TEST database for writes. Read-only GETs to production metadata endpoints are allowed.
 - Use the latest released versions of the HashiCorp libraries (`go get ...@latest`).
 
@@ -29,11 +32,14 @@ The provider name is `ripe`, not `ripe-db`. So resource types are `ripe_<type>` 
 ```
 main.go                          provider server entry point
 internal/ripe/                   HTTP client for the RIPE REST API, no Terraform imports
+internal/rpki/                   HTTP client for the RIPE NCC RPKI API (T9), no Terraform imports
 internal/provider/provider.go    provider schema, configure, resource list
 internal/provider/object_resource.go   one generic resource implementation for all object types
 internal/provider/mapping.go     RIPE attribute list <-> Terraform values, normalisation
 internal/provider/objecttypes_gen.go   generated object type specs (T2), do not edit
 internal/provider/overrides.go   hand-written spec overrides per object type
+internal/provider/spec.go        AttrSpec, ObjectSpec and the schema builder
+internal/provider/*_test.go      coverage, mapping and lifecycle tests, fake RIPE server
 internal/gen/                    generator program (go:generate)
 internal/gen/templates/*.json    committed RIPE metadata templates, input of the generator
 examples/, docs/                 tfplugindocs input and output
@@ -52,6 +58,9 @@ type AttrSpec struct {
     PrimaryKey bool  // part of the primary key -> RequiresReplace
     Computed  bool   // server-set or server-generated (see below)
     Sensitive bool
+    ComputedOnly bool // set by overrides: the user cannot set the value
+    AutoKey   bool   // set by overrides: the value accepts AUTO-n
+    WriteOnly bool   // set by overrides: adds <name>_wo and <name>_wo_version
 }
 type ObjectSpec struct {
     RipeType string // "aut-num"
@@ -82,7 +91,7 @@ For `ripe_roa`, the same rule applies to the RPKI API request and response schem
 
 Every resource gets extra attributes besides the generated ones. The first is `id` (computed). It is the primary key string as the API returns it in `primary-key`, for example `AS64500` or `192.0.2.0/24AS64500` for a route. Use it for import. The second is `source` (optional, computed). It defaults to the provider `source`. It is RequiresReplace. The last two are `created` and `last_modified` (computed, read-only). They come from the server. Use `UseStateForUnknown` on `created`.
 
-Attribute mapping from the template: MANDATORY -> Required, OPTIONAL/GENERATED -> Optional. GENERATED attributes other than `created`, `last-modified` and `source` are Optional+Computed. Cardinality SINGLE -> `types.String`. Cardinality MULTIPLE -> `types.List` of strings. Use a list, not a set, because RIPE keeps the order. The order matters for `remarks`, `import`, `export` and so on.
+Attribute mapping from the template: MANDATORY -> Required, OPTIONAL/CONDITIONAL/GENERATED -> Optional. The API enforces the CONDITIONAL rules, so the schema does not. GENERATED attributes other than `created`, `last-modified` and `source` are Optional+Computed. Cardinality SINGLE -> `types.String`. Cardinality MULTIPLE -> `types.List` of strings. Use a list, not a set, because RIPE keeps the order. The order matters for `remarks`, `import`, `export` and so on.
 
 Overrides in `overrides.go` are hand-written and small. `person.nic-hdl`, `role.nic-hdl` and `organisation.organisation` are Optional+Computed. So the user can send `AUTO-1`, or leave the value empty and get the server value. If the value is empty on create, send `AUTO-1`. `mntner.auth` and `irt.auth` are Sensitive, with write-only companions. See "Write-only attributes". For `key-cert`, `method`, `owner` and `fingerpr` are GENERATED, so they are Computed only. `organisation.org-type` stays Required, because the template says MANDATORY. Users can set only `OTHER`. RIPE NCC sets the other values, and the API rejects them from users. Do not add a validator for this; show the API error. The `inetnum`/`inet6num` key is a range or prefix. Keep it as a string, RequiresReplace.
 
@@ -214,7 +223,7 @@ Status values: `todo`, `doing`, `done`. Model hint: `sonnet` unless noted.
 
 Create `go.mod` (`github.com/willhaben/terraform-provider-ripe`), `main.go` (providerserver with address `registry.terraform.io/willhaben/ripe`), an empty provider that builds, `Makefile` (targets `build`, `test`, `testacc`, `generate`, `docs`, `lint`), `.gitignore`, `.golangci.yml`, `terraform-registry-manifest.json` (protocol 6), `.goreleaser.yml` from https://github.com/hashicorp/terraform-provider-scaffolding-framework, and a `LICENSE` (MPL-2.0). Run `git init`. Done when `go build ./...` passes.
 
-T0 decisions: `go.mod` has `go 1.27.4` (installed toolchain). Framework is `terraform-plugin-framework v1.19.0`, `terraform-plugin-go v0.31.0` (for `tfprotov6` in tests). `tfplugindocs` is pinned with a `tool` directive in `go.mod` (no `tools/tools.go`); run it with `go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs`, as `make docs` does. `make docs` passes `--provider-name ripe`. `make templates` is a stub that T2 fills. `main.go` sets `version` through goreleaser ldflags (`-X main.version`); there is no `commit` variable. `golangci-lint` and `goreleaser` are not installed on this machine, so `.golangci.yml` (v2 format) and `.goreleaser.yml` were not run. `provider.New(version)` returns `func() provider.Provider`; the provider type is `ripeProvider` with an empty schema, `Resources()` and `DataSources()` return nil. `.gitkeep` files exist in `internal/ripe`, `internal/rpki`, `internal/gen/templates`, `examples`, `docs`; remove them when real files arrive. Git is initialised on `main` with no commit.
+T0 decisions: `go.mod` has `go 1.27.4` (installed toolchain). Framework is `terraform-plugin-framework v1.19.0`, `terraform-plugin-go v0.31.0` (for `tfprotov6` in tests). `tfplugindocs` is pinned with a `tool` directive in `go.mod` (no `tools/tools.go`); run it with `go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs`, as `make docs` does. `make docs` passes `--provider-name ripe`. `make templates` is a stub that T2 fills. `main.go` sets `version` through goreleaser ldflags (`-X main.version`); there is no `commit` variable. `goreleaser` is not installed on this machine, so `.goreleaser.yml` was not run. Run golangci-lint with `go run`, as "Rules for agents" says. `provider.New(version)` returns `func() provider.Provider`; the provider type is `ripeProvider` with an empty schema, `Resources()` and `DataSources()` return nil. `.gitkeep` files exist in `internal/rpki` and `examples`; remove each one when real files arrive.
 
 ### T1 client (done, sonnet, deps: T0)
 
@@ -244,7 +253,7 @@ Tests: `TestSpecCoverage` is in `coverage_test.go`. It builds the real schema of
 
 ### T4 provider (todo, sonnet, deps: T1, T3)
 
-Write `provider.go` as "Provider configuration" and "Ephemeral credentials" describe, with env fallbacks and validation (endpoint must be https URL). `Resources()` returns one factory per spec in `generatedSpecs` after overrides. Add a test that the provider schema validates (`provider.New` + `providerserver` + `tfprotov6` GetProviderSchema has no diagnostics) and that each resource name matches `^ripe_[a-z0-9_]+$` (lowercase letters, digits and underscores after `ripe_`).
+Write `provider.go` as "Provider configuration" and "Ephemeral credentials" describe, with env fallbacks and validation (endpoint must be https URL). `Resources()` already returns one factory per spec (T3). Add a test that the provider schema validates (`provider.New` + `providerserver` + `tfprotov6` GetProviderSchema has no diagnostics) and that each resource name matches `^ripe_[a-z0-9_]+$` (lowercase letters, digits and underscores after `ripe_`).
 
 T4 must also fix these open points from T3. First, the client puts its own source in the URL, but a resource can set another `source` in the body. Change the client so that `Get`, `Create`, `Update` and `Delete` use the source of the object or call, and the URL and the body always name the same source. Add a test for a resource whose `source` differs from the provider `source`. Second, replace the minimal `Configure` from T3. Keep the `ripeConfig` hook so that tests can point the provider at the fake server. Third, the lifecycle tests need a `terraform` binary. Add `hashicorp/setup-terraform`, pinned to a commit SHA, to the test job in `.github/workflows/test.yml`.
 
@@ -268,7 +277,7 @@ Write `examples/provider/provider.tf` and `examples/resources/ripe_<type>/resour
 
 Use GitHub Actions. Workflow `test.yml` runs on push and pull request. It runs `go build`, `go vet`, `golangci-lint` and `go test ./...`. It also checks that `go generate ./...` and `make docs` leave no diff. Workflow `release.yml` runs on tags `v*`. It runs GoReleaser with GPG signing, as in the HashiCorp scaffolding repo. The Terraform Registry needs signed releases. The user must add the secrets `GPG_PRIVATE_KEY` and `PASSPHRASE`, and register the public key in the registry. Do not make these secrets yourself.
 
-T8 decisions: Every third-party action is pinned to a full commit SHA with a version comment: `actions/checkout` v7.0.1, `actions/setup-go` v7.1.0, `golangci/golangci-lint-action` v9.3.0 (with `version: latest`), `crazy-max/ghaction-import-gpg` v7.1.0, `goreleaser/goreleaser-action` v7.3.0. Dependabot updates the pins each week. `test.yml` has the permission `contents: read`, and `release.yml` has `contents: write`. CI does not run acceptance tests. The `generated` job runs `go generate ./...` and `make docs`. It fails when `git status --porcelain` shows any change, also new files. So `docs/index.md` is committed, and each docs change must be committed. Before the first release, the user must add the repository secrets `GPG_PRIVATE_KEY` and `PASSPHRASE`, and add the public key to the Terraform Registry account. The signing key question below stays open.
+T8 decisions: Every third-party action is pinned to a full commit SHA with a version comment: `actions/checkout` v7.0.1, `actions/setup-go` v7.1.0, `golangci/golangci-lint-action` v9.3.0 (golangci-lint `v2.16.0` with `install-mode: goinstall`, because a prebuilt binary rejects modules for a newer Go version), `crazy-max/ghaction-import-gpg` v7.1.0, `goreleaser/goreleaser-action` v7.3.0. Dependabot updates the pins each week. `test.yml` has the permission `contents: read`, and `release.yml` has `contents: write`. CI does not run acceptance tests. The `generated` job runs `go generate ./...` and `make docs`. It fails when `git status --porcelain` shows any change, also new files. So `docs/index.md` is committed, and each docs change must be committed. Before the first release, the user must add the repository secrets `GPG_PRIVATE_KEY` and `PASSPHRASE`, and add the public key to the Terraform Registry account. The signing key question below stays open.
 
 ## Open questions for the user
 

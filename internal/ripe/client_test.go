@@ -188,7 +188,7 @@ func TestPathEscaping(t *testing.T) {
 }
 
 func TestNotFound(t *testing.T) {
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[{"severity":"Error","text":"ERROR:101: no such entry found"}]}}`)
 	}, nil)
@@ -203,7 +203,7 @@ func TestNotFound(t *testing.T) {
 }
 
 func TestErrorMessageFormatting(t *testing.T) {
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[
 {"severity":"Error","text":"Mandatory attribute \"%s\" is missing in object \"%s\"","args":[{"value":"mnt-by"},{"value":"aut-num"}]},
@@ -256,7 +256,7 @@ func TestRetryOn503ThenSuccess(t *testing.T) {
 
 func TestRetryGivesUpAfterThreeTries(t *testing.T) {
 	var calls atomic.Int32
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
 		w.WriteHeader(http.StatusTooManyRequests)
 	}, nil)
@@ -272,7 +272,7 @@ func TestRetryGivesUpAfterThreeTries(t *testing.T) {
 
 func TestNoRetryOn4xx(t *testing.T) {
 	var calls atomic.Int32
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
 		w.WriteHeader(http.StatusForbidden)
 	}, nil)
@@ -286,7 +286,7 @@ func TestNoRetryOn4xx(t *testing.T) {
 
 func TestRetryStopsOnContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		cancel()
 		w.WriteHeader(http.StatusBadGateway)
 	}, func(cfg *Config) { cfg.RetryWait = time.Hour })
@@ -312,7 +312,7 @@ func TestPasswordRedaction(t *testing.T) {
 	mod := func(cfg *Config) { cfg.Passwords = []string{pw}; cfg.APIKey = key }
 
 	t.Run("api error echoes secrets", func(t *testing.T) {
-		c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[{"severity":"Error","text":"bad %s and `+key+`","args":[{"value":"`+pw+`"}]}]}}`)
 		}, mod)

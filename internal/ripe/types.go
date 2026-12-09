@@ -62,7 +62,7 @@ type wireMessage struct {
 func toWireAttrs(in []Attribute) []wireAttr {
 	out := make([]wireAttr, len(in))
 	for i, a := range in {
-		out[i] = wireAttr{Name: a.Name, Value: a.Value, Comment: a.Comment}
+		out[i] = wireAttr(a)
 	}
 	return out
 }
@@ -70,7 +70,7 @@ func toWireAttrs(in []Attribute) []wireAttr {
 func fromWireAttrs(in []wireAttr) []Attribute {
 	out := make([]Attribute, len(in))
 	for i, a := range in {
-		out[i] = Attribute{Name: a.Name, Value: a.Value, Comment: a.Comment}
+		out[i] = Attribute(a)
 	}
 	return out
 }

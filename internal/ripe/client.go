@@ -210,7 +210,7 @@ func (c *Client) send(ctx context.Context, method, target string, body []byte) (
 
 // handle reads the response. retry is true for 429 and 5xx answers.
 func (c *Client) handle(resp *http.Response, method, path string) (obj *Object, retry bool, err error) {
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	var parsed wireBody
 	parseErr := json.Unmarshal(raw, &parsed)

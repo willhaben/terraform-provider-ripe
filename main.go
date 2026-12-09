@@ -1,3 +1,4 @@
+// Command terraform-provider-ripe serves the RIPE provider over the Terraform plugin protocol.
 package main
 
 import (

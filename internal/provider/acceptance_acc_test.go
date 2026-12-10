@@ -82,11 +82,13 @@ type accNames struct {
 
 func newAccNames() accNames {
 	suffix := strings.ToUpper(acctest.RandStringFromCharSet(8, acctest.CharSetAlphaNum))
+	// Private-use 32-bit AS numbers (RFC 6996) only.
+	asn := "AS" + strconv.Itoa(4200000000+rand.IntN(94967295))
 	return accNames{
 		mntner: "TFACC-" + suffix + "-MNT",
-		// Private-use 32-bit AS numbers (RFC 6996) only.
-		asn:   "AS" + strconv.Itoa(4200000000+rand.IntN(94967295)),
-		asSet: "AS-TFACC-" + suffix,
+		asn:    asn,
+		// RIPE accepts only hierarchical names for a new as-set.
+		asSet: asn + ":AS-TFACC-" + suffix,
 	}
 }
 

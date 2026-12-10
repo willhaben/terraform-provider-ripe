@@ -22,7 +22,7 @@ The import ID of an object is the primary key as the RIPE API returns it. The ta
 | Resource | Import ID |
 | --- | --- |
 | `ripe_aut_num` | `AS64496` |
-| `ripe_as_set` | `AS-EXAMPLE` |
+| `ripe_as_set` | `AS64496:AS-EXAMPLE` |
 | `ripe_route` | `192.0.2.0/24AS64496` |
 | `ripe_route6` | `2001:db8::/32AS64496` |
 | `ripe_route_set` | `RS-EXAMPLE` |

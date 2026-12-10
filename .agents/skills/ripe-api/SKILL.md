@@ -54,7 +54,7 @@ See https://docs.db.ripe.net/Authorisation/Authorisation-Model. A new object nee
 
 For a `route` or `route6`, RIPE takes the first match of an exact route, a less specific route, an exact inetnum and a less specific inetnum. It uses `mnt-routes`, then `mnt-lower`, then `mnt-by` of that object. RIPE does not check the origin AS. The route authorisation pages say that the origin aut-num does not have to exist. The origin must not be in reserved space. Only the route6 object page says that it must exist.
 
-A reference to an `organisation`, `mntner`, `irt`, `person` or `role` needs a maintainer from its `mnt-ref`, with no fallback to `mnt-by`. A `mnt-irt` reference also needs the `auth` of the irt.
+A reference to an `organisation`, `mntner`, `irt`, `person` or `role` needs a maintainer from its `mnt-ref`, with no fallback to `mnt-by`. A `mnt-irt` reference also needs the `auth` of the irt. RIPE checks `mnt-ref` only for a new reference. A modify that keeps an existing `org` reference works after the organisation removes the maintainer from `mnt-ref` (tested in TEST, 2026-12-10).
 
 ## Templates and search
 

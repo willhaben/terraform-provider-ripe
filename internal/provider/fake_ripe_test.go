@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -271,6 +272,11 @@ func (f *fakeRIPE) readBody(w http.ResponseWriter, r *http.Request, spec ObjectS
 		if a.Name == "aut-num" || a.Name == "origin" {
 			value = strings.ToUpper(value)
 		}
+		value = rewriteValue(a.Name, value)
+		if len(attrs) == 0 || a.Name == sourceAttr {
+			// RIPE removes an end-of-line comment from the first attribute and from source.
+			comment = ""
+		}
 		attrs = append(attrs, ripe.Attribute{Name: a.Name, Value: value, Comment: comment})
 	}
 	for _, a := range spec.Attrs {
@@ -399,4 +405,34 @@ func (f *fakeRIPE) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.writeObject(w, r.PathValue("source"), spec, attrs, false)
+}
+
+// fakeASZeros matches an AS number with leading zeros: AS (group 1), the zeros (group 2) and the number (group 3).
+var fakeASZeros = regexp.MustCompile(`^(AS)(0+)([0-9]+)$`)
+
+// rewriteValue changes a key value as RIPE does: an inetnum prefix becomes a range, an inet6num gets canonical form,
+// a reverse domain loses its trailing dot, and an AS number loses its leading zeros.
+func rewriteValue(name, value string) string {
+	switch name {
+	case "inetnum":
+		p, err := netip.ParsePrefix(value)
+		if err != nil || !p.Addr().Is4() {
+			return value
+		}
+		p = p.Masked()
+		last := p.Addr().As4()
+		for i := range 32 - p.Bits() {
+			last[3-i/8] |= 1 << (i % 8)
+		}
+		return p.Addr().String() + " - " + netip.AddrFrom4(last).String()
+	case "inet6num":
+		if p, err := netip.ParsePrefix(value); err == nil {
+			return p.Masked().String()
+		}
+	case "domain":
+		return strings.TrimSuffix(value, ".")
+	case "aut-num", "origin":
+		return fakeASZeros.ReplaceAllString(value, "${1}${3}")
+	}
+	return value
 }

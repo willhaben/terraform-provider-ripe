@@ -432,3 +432,88 @@ func TestResourceMntnerFilteredSource(t *testing.T) {
 		},
 	})
 }
+
+// TestResourceRewrittenKeys checks that a key that RIPE rewrites does not plan a replace, and that an import stores the API value.
+func TestResourceRewrittenKeys(t *testing.T) {
+	const common = `
+  admin_c = ["FK1-TEST"]
+  tech_c  = ["FK1-TEST"]
+  mnt_by  = ["TEST-MNT"]
+`
+	tests := []struct {
+		name, resType, attrName, config, id, apiKey string
+	}{
+		{
+			name: "inetnum", resType: "ripe_inetnum", attrName: "inetnum", id: "192.0.2.0 - 192.0.2.255", apiKey: "192.0.2.0 - 192.0.2.255",
+			config: `
+resource "ripe_inetnum" "test" {
+  inetnum = "192.0.2.0/24"
+  netname = "EXAMPLE-NET"
+  country = ["AT"]
+  status  = "ASSIGNED PA"` + common + `}`,
+		},
+		{
+			name: "inet6num", resType: "ripe_inet6num", attrName: "inet6num", id: "2001:db8::/32", apiKey: "2001:db8::/32",
+			config: `
+resource "ripe_inet6num" "test" {
+  inet6num = "2001:db8:0:0::/32"
+  netname  = "EXAMPLE-NET"
+  country  = ["AT"]
+  status   = "ASSIGNED"` + common + `}`,
+		},
+		{
+			name: "domain", resType: "ripe_domain", attrName: "domain", id: "2.0.192.in-addr.arpa", apiKey: "2.0.192.in-addr.arpa",
+			config: `
+resource "ripe_domain" "test" {
+  domain  = "2.0.192.in-addr.arpa."
+  zone_c  = ["FK1-TEST"]
+  nserver = ["ns1.example.net"]` + common + `}`,
+		},
+		{
+			name: "first attribute comment", resType: "ripe_aut_num", attrName: "aut_num", id: "AS64500", apiKey: "AS64500",
+			config: `
+resource "ripe_aut_num" "test" {
+  aut_num = "AS64500 # main AS"
+  as_name = "EXAMPLE-AS"` + common + `}`,
+		},
+		{
+			name: "AS leading zeros", resType: "ripe_aut_num", attrName: "aut_num", id: "AS65536", apiKey: "AS65536",
+			config: `
+resource "ripe_aut_num" "test" {
+  aut_num = "AS065536"
+  as_name = "EXAMPLE-AS"` + common + `}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeRIPE(t)
+			addr := tt.resType + ".test"
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: f.factories(),
+				CheckDestroy:             checkEmpty(f),
+				Steps: []resource.TestStep{
+					{
+						Config: tt.config,
+						Check:  resource.TestCheckResourceAttr(addr, "id", tt.id),
+					},
+					{
+						// The second plan must be empty, so the key is not replaced.
+						Config:   tt.config,
+						PlanOnly: true,
+					},
+					{
+						ResourceName:  addr,
+						ImportState:   true,
+						ImportStateId: tt.id,
+						ImportStateCheck: func(states []*terraform.InstanceState) error {
+							if got := states[0].Attributes[tt.attrName]; got != tt.apiKey {
+								return fmt.Errorf("imported %s = %q, want %q", tt.attrName, got, tt.apiKey)
+							}
+							return nil
+						},
+					},
+				},
+			})
+		})
+	}
+}

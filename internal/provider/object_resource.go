@@ -248,22 +248,13 @@ func (r *objectResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	}
 }
 
-// ImportState takes the primary key string as the API returns it. Read fills the other attributes.
+// ImportState takes the primary key string as the API returns it. Read fills the key attributes and the others from the API value.
 func (r *objectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	keys := r.spec.primaryKeyAttrs()
-	switch len(keys) {
-	case 1:
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(keys[0].TfName), req.ID)...)
-	case 2:
+	if len(r.spec.primaryKeyAttrs()) == 2 && !routeKeyPattern.MatchString(req.ID) {
 		// route and route6 have the prefix and the origin as key.
-		m := routeKeyPattern.FindStringSubmatch(req.ID)
-		if m == nil {
-			resp.Diagnostics.AddError("Invalid import id",
-				fmt.Sprintf("The id %q has an incorrect format. Use the prefix followed by the origin, for example 192.0.2.0/24AS64500.", req.ID))
-			return
-		}
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(keys[0].TfName), m[1])...)
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(keys[1].TfName), m[2])...)
+		resp.Diagnostics.AddError("Invalid import id",
+			fmt.Sprintf("The id %q has an incorrect format. Use the prefix followed by the origin, for example 192.0.2.0/24AS64500.", req.ID))
+		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(idAttr), req.ID)...)
 

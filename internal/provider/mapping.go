@@ -146,7 +146,7 @@ func toAttributes(spec ObjectSpec, vals values, writeOnly map[string][]string) [
 	return out
 }
 
-// fromAttributes turns the API attributes into values. It keeps a prior value when it is equal to the API value after normalisation.
+// fromAttributes turns the API attributes into values. It keeps a prior value when it is equal to the API value after normalisation. It always keeps a prior primary key value.
 func fromAttributes(spec ObjectSpec, attrs []ripe.Attribute, prior values) values {
 	byName := map[string][]string{}
 	for _, a := range attrs {
@@ -173,6 +173,11 @@ func fromAttributes(spec ObjectSpec, attrs []ripe.Attribute, prior values) value
 		}
 		if a.WriteOnly {
 			out[a.TfName] = knownStringOrNull(p)
+			continue
+		}
+		if a.PrimaryKey && !p.IsNull() && !p.IsUnknown() {
+			// RIPE can rewrite a key, for example a prefix to a range. Read finds the object by id, so the state value is still the same key.
+			out[a.TfName] = p
 			continue
 		}
 		out[a.TfName] = mergeString(p, api)

@@ -28,6 +28,8 @@ type AttrSpec struct {
 	Sensitive bool
 	// ComputedOnly is true when the user cannot set the value. Overrides set it.
 	ComputedOnly bool
+	// SendBack is true when the server sets the value and the update request must send the state value back unchanged. Overrides set it.
+	SendBack bool
 	// AutoKey is true when the value accepts AUTO-n and the server makes the real key. Overrides set it.
 	AutoKey bool
 	// WriteOnly is true when the attribute has write-only companions <name>_wo and <name>_wo_version. Overrides set it.
@@ -121,7 +123,7 @@ func (s ObjectSpec) buildSchema() schema.Schema {
 func attrSchema(a AttrSpec) schema.Attribute {
 	optional := !a.Required && !a.ComputedOnly
 	// The server can change created only when the object is made again, but it changes last-modified on each update.
-	keepState := a.Computed && a.RipeName != lastModifiedAttr && (!a.ComputedOnly || a.RipeName == createdAttr)
+	keepState := a.Computed && a.RipeName != lastModifiedAttr && (!a.ComputedOnly || a.RipeName == createdAttr || a.SendBack)
 	replace := a.PrimaryKey || a.RipeName == sourceAttr
 	desc := attrDescription(a)
 
@@ -183,6 +185,8 @@ func attrDescription(a AttrSpec) string {
 		d += " Do not set it, and the server makes the key. Then the `id` attribute holds the key from the server. Use `id` in references. If you set `AUTO-1` in the configuration, the state keeps `AUTO-1` and not the real key, so a reference to this attribute does not give the real key." + autoInitialsNote(a)
 	case a.WriteOnly:
 		d += fmt.Sprintf(" Use it for values that are not secret, for example `SSO <email>` or `PGPKEY-<id>`. Put secret values in `%s`. Set at least one of the two. The provider does not read this value from the server, because the server filters it without a matching API key.", a.TfName+writeOnlySuffix)
+	case a.SendBack:
+		d += " You cannot set it. The server sets this value, and an update sends it back unchanged."
 	case a.ComputedOnly:
 		d += " The server sets this value."
 	case a.Computed:

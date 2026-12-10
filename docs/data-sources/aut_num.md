@@ -55,6 +55,6 @@ output "aut_num_id" {
 - `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
 - `org` (String) The RIPE attribute `org`. Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.
-- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. Only RIPE NCC sets this attribute.
-- `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.
+- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. RIPE NCC sets this value. An update sends it back unchanged.
+- `status` (String) The RIPE attribute `status`. RIPE NCC sets this value. An update sends it back unchanged.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The items have the order of the API.

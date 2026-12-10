@@ -127,6 +127,61 @@ func TestResourceAutNumLifecycle(t *testing.T) {
 	})
 }
 
+func TestResourceServerSetAttributes(t *testing.T) {
+	f := newFakeRIPE(t)
+	const name = "ripe_aut_num.test"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				Config: autNumConfig("EXAMPLE-AS", "first") + "\n" + `resource "ripe_inetnum" "bad" {
+  inetnum        = "192.0.2.0 - 192.0.2.255"
+  netname        = "EXAMPLE"
+  country        = ["AT"]
+  admin_c        = ["FK1-TEST"]
+  tech_c         = ["FK1-TEST"]
+  status         = "ASSIGNED PA"
+  mnt_by         = ["TEST-MNT"]
+  sponsoring_org = "ORG-EX1-TEST"
+}`,
+				ExpectError: regexp.MustCompile(`(?s)sponsoring_org.*(read-only|Computed)`),
+			},
+			{
+				Config:      strings.Replace(autNumConfig("EXAMPLE-AS", "first"), `mnt_by  = ["TEST-MNT"]`, `mnt_by  = ["TEST-MNT"]`+"\n  status  = \"ASSIGNED\"", 1),
+				ExpectError: regexp.MustCompile(`(?s)status.*(read-only|Computed)`),
+			},
+			{
+				Config: autNumConfig("EXAMPLE-AS", "first"),
+				Check:  resource.TestCheckNoResourceAttr(name, "sponsoring_org"),
+			},
+			{
+				// RIPE NCC sets sponsoring-org. The refresh stores it, and the plan stays empty.
+				PreConfig: func() { f.addValue("aut-num", "AS64500", "sponsoring-org", "ORG-EX1-TEST") },
+				Config:    autNumConfig("EXAMPLE-AS", "first"),
+				Check:     resource.TestCheckResourceAttr(name, "sponsoring_org", "ORG-EX1-TEST"),
+			},
+			{
+				// The update sends the attributes back, or the fake rejects it like RIPE does.
+				Config: autNumConfig("EXAMPLE-AS", "changed"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkStored(f, "aut-num", "AS64500", "remarks", "changed"),
+					checkStored(f, "aut-num", "AS64500", "sponsoring-org", "ORG-EX1-TEST"),
+					checkStored(f, "aut-num", "AS64500", "status", "OTHER"),
+					resource.TestCheckResourceAttr(name, "sponsoring_org", "ORG-EX1-TEST"),
+				),
+			},
+			{
+				Config:   autNumConfig("EXAMPLE-AS", "changed"),
+				PlanOnly: true,
+			},
+		},
+	})
+}
+
 const personBody = `
   address = ["Street 1"]
   phone   = ["+43 1 234 5678"]

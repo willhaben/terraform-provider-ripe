@@ -58,13 +58,13 @@ resource "ripe_inetnum" "example" {
 - `prefixlen` (String) The RIPE attribute `prefixlen`.
 - `remarks` (List of String) The RIPE attribute `remarks`. The provider keeps the order of the items.
 - `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object.
-- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. Only RIPE NCC sets this attribute.
 
 ### Read-Only
 
 - `created` (String) The time when the server made the object. The server sets this value.
 - `id` (String) The primary key of the object as the server returns it, for example `AS64500`, or `192.0.2.0/24AS64500` for a route. Use this value for import.
 - `last_modified` (String) The time of the last change to the object. The server sets this value.
+- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. You cannot set it. The server sets this value, and an update sends it back unchanged. RIPE NCC sets this value. An update sends it back unchanged.
 
 ## Import
 

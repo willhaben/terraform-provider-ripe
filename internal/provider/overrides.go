@@ -12,6 +12,8 @@ type typeOverride struct {
 	writeOnly []string
 	// computedOnly attributes are GENERATED, and the user cannot set them.
 	computedOnly []string
+	// serverSet attributes are Computed only, but an update sends the state value back, because PUT replaces the whole object and RIPE rejects a removal by a maintainer that is not RIPE NCC.
+	serverSet []string
 	// valueChecks check each value of the attribute with the RIPE name.
 	valueChecks map[string]valueCheck
 	// rules are checks that need more than one attribute. They get the spec, to find the key attribute.
@@ -103,8 +105,8 @@ const noteAuthRead = "An authenticated read returns the real `auth` lines of a m
 var attrNotes = map[string]string{
 	"notify":                    "RIPE sends an e-mail to this address on each change of the object.",
 	"mntner.mnt-nfy":            "RIPE sends an e-mail to this address on each change of an object that this maintainer protects.",
-	"sponsoring-org":            "Only RIPE NCC sets this attribute.",
-	"aut-num.status":            "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.",
+	"sponsoring-org":            "RIPE NCC sets this value. An update sends it back unchanged.",
+	"aut-num.status":            "RIPE NCC sets this value. An update sends it back unchanged.",
 	"inetnum.status":            "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.",
 	"inet6num.status":           "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.",
 	"organisation.org-type":     "Only RIPE NCC sets all values except `OTHER`.",
@@ -146,7 +148,9 @@ var trailingDotAttrs = []string{"nserver"}
 var overrides = map[string]typeOverride{
 	"person":       {autoKeys: []string{"nic-hdl"}},
 	"role":         {autoKeys: []string{"nic-hdl"}, rules: []func(ObjectSpec) objectRule{func(ObjectSpec) objectRule { return roleSelfContactRule }}},
-	"aut-num":      {valueChecks: map[string]valueCheck{"as-name": asNameCheck}},
+	"aut-num":      {serverSet: []string{"sponsoring-org", "status"}, valueChecks: map[string]valueCheck{"as-name": asNameCheck}},
+	"inetnum":      {serverSet: []string{"sponsoring-org"}},
+	"inet6num":     {serverSet: []string{"sponsoring-org"}},
 	"route":        {rules: []func(ObjectSpec) objectRule{routeRanges}},
 	"route6":       {rules: []func(ObjectSpec) objectRule{routeRanges}},
 	"filter-set":   {rules: []func(ObjectSpec) objectRule{func(ObjectSpec) objectRule { return exactlyOneRule("filter", "mp_filter") }}},
@@ -181,6 +185,10 @@ func applyOverrides(spec ObjectSpec) ObjectSpec {
 		case slices.Contains(o.computedOnly, a.RipeName):
 			a.Computed = true
 			a.ComputedOnly = true
+		case slices.Contains(o.serverSet, a.RipeName):
+			a.Computed = true
+			a.ComputedOnly = true
+			a.SendBack = true
 		case slices.Contains(o.autoKeys, a.RipeName):
 			a.Required = false
 			a.Computed = true

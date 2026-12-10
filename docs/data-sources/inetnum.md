@@ -56,6 +56,6 @@ output "inetnum_id" {
 - `org` (String) The RIPE attribute `org`. Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.
 - `prefixlen` (String) The RIPE attribute `prefixlen`.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.
-- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. Only RIPE NCC sets this attribute.
+- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. RIPE NCC sets this value. An update sends it back unchanged.
 - `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The items have the order of the API.

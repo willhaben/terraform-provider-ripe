@@ -132,7 +132,7 @@ func listStrings(l types.List) []string {
 func toAttributes(spec ObjectSpec, vals values, writeOnly map[string][]string) []ripe.Attribute {
 	var out []ripe.Attribute
 	for _, a := range spec.Attrs {
-		if a.ComputedOnly {
+		if a.ComputedOnly && !a.SendBack {
 			continue
 		}
 		v := vals[a.TfName]

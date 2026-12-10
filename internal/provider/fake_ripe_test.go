@@ -159,6 +159,19 @@ func (f *fakeRIPE) setValue(objType, key, name, value string) {
 	}
 }
 
+// addValue appends one attribute before created, as RIPE NCC does when it sets sponsoring-org outside Terraform.
+func (f *fakeRIPE) addValue(objType, key, name, value string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	k := storeKey(fakeSource, objType, key)
+	attrs := f.objects[k]
+	i := slices.IndexFunc(attrs, func(a ripe.Attribute) bool { return a.Name == createdAttr })
+	if i < 0 {
+		i = len(attrs)
+	}
+	f.objects[k] = slices.Insert(attrs, i, ripe.Attribute{Name: name, Value: value})
+}
+
 func (f *fakeRIPE) remove(objType, key string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -380,6 +393,13 @@ func (f *fakeRIPE) handleUpdate(w http.ResponseWriter, r *http.Request) {
 			if a.Name == createdAttr {
 				created = a.Value
 			}
+		}
+		// RIPE rejects the removal of sponsoring-org by a maintainer that is not RIPE NCC.
+		if slices.ContainsFunc(old, func(a ripe.Attribute) bool { return a.Name == "sponsoring-org" }) &&
+			!slices.ContainsFunc(attrs, func(a ripe.Attribute) bool { return a.Name == "sponsoring-org" }) {
+			f.mu.Unlock()
+			writeFakeError(w, http.StatusForbidden, "Only the RIPE NCC can remove the sponsoring-org attribute")
+			return
 		}
 		attrs = f.finish(spec, attrs, created)
 		if !strings.EqualFold(f.keyOf(spec, attrs), key) {

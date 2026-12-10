@@ -38,7 +38,7 @@ func expectedAttr(objType, name, requirement, cardinality string) wantAttr {
 	switch {
 	case name == "source":
 		w.optional, w.computed = true, true
-	case name == "created" || name == "last-modified" || slices.Contains(o.computedOnly, name):
+	case name == "created" || name == "last-modified" || slices.Contains(o.computedOnly, name) || slices.Contains(o.serverSet, name):
 		w.computed = true
 	case slices.Contains(o.autoKeys, name):
 		w.optional, w.computed = true, true

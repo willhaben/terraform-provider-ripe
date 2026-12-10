@@ -59,17 +59,21 @@ func accPreCheck(t *testing.T) {
 	}
 }
 
-// accResourcePreCheck guards the tests that need authority over RIPE resources, such as an AS number or a prefix.
-func accResourcePreCheck(t *testing.T, extra ...string) {
+// accResourcePreCheck guards the tests that make an aut-num, because RIPE checks the maintainer of the parent as-block on create.
+func accResourcePreCheck(t *testing.T) {
 	t.Helper()
 	accPreCheck(t)
 	if os.Getenv(envTestResourceAuth) != "1" {
-		t.Skipf("set %s=1 when RIPE_API_KEY authorises the parent AS block and address space", envTestResourceAuth)
+		t.Skipf("set %s=1 when RIPE_API_KEY authorises the parent AS block", envTestResourceAuth)
 	}
-	for _, name := range extra {
-		if os.Getenv(name) == "" {
-			t.Skipf("set %s to run this test", name)
-		}
+}
+
+// accPrefixPreCheck guards the route tests. RIPE checks the address space of the prefix on create, but not the origin AS.
+func accPrefixPreCheck(t *testing.T, prefixEnv string) {
+	t.Helper()
+	accPreCheck(t)
+	if os.Getenv(prefixEnv) == "" {
+		t.Skipf("set %s to a prefix that RIPE_API_KEY authorises", prefixEnv)
 	}
 }
 
@@ -122,7 +126,7 @@ func accBaseConfig(n accNames) string {
 	return accMntnerConfig(n) + accPersonConfig()
 }
 
-// accAutNumConfig makes an aut-num that the route tests use as origin.
+// accAutNumConfig makes an aut-num, the parent of the hierarchical as-set name.
 func accAutNumConfig(n accNames) string {
 	return fmt.Sprintf(`
 resource "ripe_aut_num" "test" {

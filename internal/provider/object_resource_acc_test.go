@@ -277,18 +277,19 @@ func accRouteTest(t *testing.T, resourceType, prefixEnv string) {
 	prefix := os.Getenv(prefixEnv)
 	keyAttr := strings.TrimPrefix(resourceType, "ripe_")
 	config := func(descr string) string {
-		return accBaseConfig(n) + accAutNumConfig(n) + fmt.Sprintf(`
+		// The origin aut-num need not exist, so the test does not need authority over the AS block.
+		return accBaseConfig(n) + fmt.Sprintf(`
 resource %[1]q "test" {
   %[2]s  = %[3]q
-  origin = ripe_aut_num.test.aut_num
-  descr  = [%[4]q]
+  origin = %[4]q
+  descr  = [%[5]q]
   mnt_by = [ripe_mntner.test.mntner]
 }
-`, resourceType, keyAttr, prefix, descr)
+`, resourceType, keyAttr, prefix, n.asn, descr)
 	}
 	name := resourceType + ".test"
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { accResourcePreCheck(t, prefixEnv) },
+		PreCheck:                 func() { accPrefixPreCheck(t, prefixEnv) },
 		ProtoV6ProviderFactories: accFactories(),
 		TerraformVersionChecks:   writeOnlyChecks,
 		CheckDestroy:             accCheckDestroy,

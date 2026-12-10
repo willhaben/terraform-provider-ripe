@@ -167,6 +167,7 @@ func (d *typedDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		resp.Diagnostics.AddError(fmt.Sprintf("Cannot read %s object %q", d.spec.RipeType, key.String()), err.Error())
 		return
 	}
+	addRipeWarnings(&resp.Diagnostics, obj.Warnings)
 
 	vals := attributeValues(d.spec, obj.Attributes)
 	// Terraform needs the input values to stay as the user wrote them, also when the API changes the case.

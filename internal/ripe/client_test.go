@@ -138,7 +138,7 @@ func TestDelete(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, withKey)
-	if err := c.Delete(t.Context(), "", "aut-num", "AS64500", "no longer & needed"); err != nil {
+	if _, err := c.Delete(t.Context(), "", "aut-num", "AS64500", "no longer & needed"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -171,7 +171,7 @@ func TestPasswordQueryParams(t *testing.T) {
 	if _, err := c.Create(ctx, Object{Type: "aut-num"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Delete(ctx, "", "aut-num", "AS64500", "bye"); err != nil {
+	if _, err := c.Delete(ctx, "", "aut-num", "AS64500", "bye"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -416,7 +416,7 @@ func TestWriteWithoutCredentials(t *testing.T) {
 	if _, err := c.Update(ctx, "AS1", Object{Type: "aut-num"}); !errors.Is(err, ErrNoCredentials) {
 		t.Errorf("Update error = %v", err)
 	}
-	if err := c.Delete(ctx, "", "aut-num", "AS1", "r"); !errors.Is(err, ErrNoCredentials) {
+	if _, err := c.Delete(ctx, "", "aut-num", "AS1", "r"); !errors.Is(err, ErrNoCredentials) {
 		t.Errorf("Delete error = %v", err)
 	}
 	for _, name := range []string{"api_key", "passwords"} {
@@ -451,11 +451,53 @@ func TestSourceInURLAndBody(t *testing.T) {
 	if _, err := c.Update(ctx, "AS1", Object{Type: "aut-num", Source: "OTHER"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Delete(ctx, "OTHER", "aut-num", "AS1", "r"); err != nil {
+	if _, err := c.Delete(ctx, "OTHER", "aut-num", "AS1", "r"); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"GET /OTHER/aut-num/AS1", "POST /OTHER/aut-num", "PUT /OTHER/aut-num/AS1", "DELETE /OTHER/aut-num/AS1"}
 	if !slices.Equal(gotPaths, want) {
 		t.Errorf("requests = %q, want %q", gotPaths, want)
+	}
+}
+
+func TestWarningsOnSuccess(t *testing.T) {
+	const body = `{"objects":{"object":[{"type":"mntner","source":{"id":"TEST"},"attributes":{"attribute":[{"name":"mntner","value":"X-MNT"}]}}]},
+"errormessages":{"errormessage":[
+{"severity":"Warning","text":"The API key %s expires on %s","args":[{"value":"abc"},{"value":"2027-01-01"}]},
+{"severity":"Info","text":"Info only"},
+{"severity":"Warning","text":"Leaked QUJD"}]}}`
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, body)
+	}, withKey)
+	ctx := t.Context()
+	for name, call := range map[string]func() (*Object, error){
+		"get":    func() (*Object, error) { return c.Get(ctx, "", "mntner", "X-MNT") },
+		"create": func() (*Object, error) { return c.Create(ctx, Object{Type: "mntner"}) },
+		"update": func() (*Object, error) { return c.Update(ctx, "X-MNT", Object{Type: "mntner"}) },
+	} {
+		obj, err := call()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want := []Message{
+			{Severity: "Warning", Text: "The API key abc expires on 2027-01-01"},
+			{Severity: "Warning", Text: "Leaked REDACTED"},
+		}
+		if !slices.Equal(obj.Warnings, want) {
+			t.Errorf("%s: warnings = %v, want %v", name, obj.Warnings, want)
+		}
+	}
+}
+
+func TestDeleteWarnings(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[{"severity":"Warning","text":"Deleted %s","args":[{"value":"AS1"}]}]}}`)
+	}, withKey)
+	warnings, err := c.Delete(t.Context(), "", "aut-num", "AS1", "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 1 || warnings[0].Text != "Deleted AS1" {
+		t.Errorf("warnings = %v", warnings)
 	}
 }

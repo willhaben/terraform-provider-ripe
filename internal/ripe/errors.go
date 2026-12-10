@@ -13,7 +13,7 @@ var ErrNotFound = errors.New("ripe: object not found")
 // ErrNoCredentials is returned for a write call when the client has neither an API key nor a password.
 var ErrNoCredentials = errors.New("ripe: no credentials for a write call: set api_key in the provider configuration, or set RIPE_API_KEY. The settings passwords and RIPE_PASSWORDS are deprecated")
 
-// Message is one entry of the API errormessages list.
+// Message is one entry of the API errormessages list. The client keeps the Error and Warning severities.
 type Message struct {
 	Severity string
 	Text     string
@@ -70,9 +70,14 @@ func formatMessage(text string, args []string) string {
 }
 
 func errorMessages(body *wireBody) []Message {
+	return messagesOf(body, "Error")
+}
+
+// messagesOf returns the messages of one severity. The client drops Info messages.
+func messagesOf(body *wireBody, severity string) []Message {
 	var out []Message
 	for _, m := range body.ErrorMessages.ErrorMessage {
-		if !strings.EqualFold(m.Severity, "Error") {
+		if !strings.EqualFold(m.Severity, severity) {
 			continue
 		}
 		args := make([]string, len(m.Args))

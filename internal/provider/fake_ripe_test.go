@@ -55,6 +55,9 @@ type fakeBody struct {
 	Objects struct {
 		Object []fakeObject `json:"object"`
 	} `json:"objects"`
+	ErrorMessages *struct {
+		ErrorMessage []fakeMessage `json:"errormessage"`
+	} `json:"errormessages,omitempty"`
 }
 
 type fakeError struct {
@@ -83,6 +86,8 @@ type fakeRIPE struct {
 	echoPassword bool
 	// unmatchedKey makes the fake filter mntner and irt objects on read, as RIPE does for an API key that does not match.
 	unmatchedKey bool
+	// warning is a Warning message that the fake adds to each successful answer.
+	warning string
 }
 
 func newFakeRIPE(t *testing.T) *fakeRIPE {
@@ -233,6 +238,11 @@ func (f *fakeRIPE) writeObject(w http.ResponseWriter, source string, spec Object
 	}
 	var body fakeBody
 	body.Objects.Object = []fakeObject{obj}
+	if f.warning != "" {
+		body.ErrorMessages = &struct {
+			ErrorMessage []fakeMessage `json:"errormessage"`
+		}{[]fakeMessage{{Severity: "Warning", Text: f.warning}, {Severity: "Info", Text: "Info only"}}}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, body)
 }

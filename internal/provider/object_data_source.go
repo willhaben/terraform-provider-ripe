@@ -130,6 +130,7 @@ func (d *objectDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 		resp.Diagnostics.AddError("Cannot read the RIPE object", err.Error())
 		return
 	}
+	addRipeWarnings(&resp.Diagnostics, obj.Warnings)
 
 	items := make([]attr.Value, len(obj.Attributes))
 	for i, a := range obj.Attributes {

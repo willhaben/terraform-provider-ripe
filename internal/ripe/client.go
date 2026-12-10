@@ -118,14 +118,17 @@ func (c *Client) Update(ctx context.Context, key string, obj Object) (*Object, e
 }
 
 // Delete removes the object that has the given primary key. An empty source means the client source.
-// It returns ErrNoCredentials when the client has no credentials.
-func (c *Client) Delete(ctx context.Context, source, objType, key, reason string) error {
+// It returns the warnings of the answer, and ErrNoCredentials when the client has no credentials.
+func (c *Client) Delete(ctx context.Context, source, objType, key, reason string) ([]Message, error) {
 	if !c.HasCredentials() {
-		return ErrNoCredentials
+		return nil, ErrNoCredentials
 	}
 	extra := url.Values{"reason": {reason}}.Encode()
-	_, err := c.do(ctx, http.MethodDelete, c.sourceOr(source), objType, key, extra, nil)
-	return err
+	obj, err := c.do(ctx, http.MethodDelete, c.sourceOr(source), objType, key, extra, nil)
+	if err != nil {
+		return nil, err
+	}
+	return obj.Warnings, nil
 }
 
 // HasCredentials reports whether the client has an API key or a maintainer password.
@@ -254,8 +257,12 @@ func (c *Client) handle(resp *http.Response, method, path string) (obj *Object, 
 		if readErr != nil {
 			return nil, false, c.transportError(method, path, readErr)
 		}
+		var warnings []Message
+		if parseErr == nil {
+			warnings = c.redactMessages(messagesOf(&parsed, "Warning"))
+		}
 		if method == http.MethodDelete {
-			return nil, false, nil
+			return &Object{Warnings: warnings}, false, nil
 		}
 		if parseErr != nil {
 			return nil, false, c.redact(fmt.Sprintf("ripe: %s %s: invalid response body: %v", method, path, parseErr))
@@ -263,16 +270,16 @@ func (c *Client) handle(resp *http.Response, method, path string) (obj *Object, 
 		if len(parsed.Objects.Object) == 0 {
 			return nil, false, fmt.Errorf("ripe: %s %s: response has no object", method, path)
 		}
-		return decode(parsed.Objects.Object[0]), false, nil
+		obj := decode(parsed.Objects.Object[0])
+		obj.Warnings = warnings
+		return obj, false, nil
 	}
 
 	apiErr := &APIError{StatusCode: resp.StatusCode, Method: method, Path: path}
 	if parseErr == nil {
 		apiErr.Messages = errorMessages(&parsed)
 	}
-	for i := range apiErr.Messages {
-		apiErr.Messages[i].Text = c.redactString(apiErr.Messages[i].Text)
-	}
+	c.redactMessages(apiErr.Messages)
 	retry = resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
 	return nil, retry, apiErr
 }
@@ -295,6 +302,14 @@ func (c *Client) transportError(method, path string, err error) error {
 		err = uerr.Err
 	}
 	return c.redact(fmt.Sprintf("ripe: %s %s: %v", method, path, err))
+}
+
+// redactMessages removes credentials from the message texts, in place.
+func (c *Client) redactMessages(msgs []Message) []Message {
+	for i := range msgs {
+		msgs[i].Text = c.redactString(msgs[i].Text)
+	}
+	return msgs
 }
 
 func (c *Client) redact(s string) error {

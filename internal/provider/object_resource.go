@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -130,6 +131,13 @@ func ripeClient(data *providerData, diags interface{ AddError(string, string) })
 	return data.client
 }
 
+// addRipeWarnings shows each RIPE warning message as a Terraform warning. The client has already removed credentials from the texts.
+func addRipeWarnings(diags *diag.Diagnostics, warnings []ripe.Message) {
+	for _, w := range warnings {
+		diags.AddWarning("RIPE Database warning", w.Text)
+	}
+}
+
 // sourceOf returns the source of a stored object. It falls back to the provider source, for example after an import.
 func (r *objectResource) sourceOf(vals values) string {
 	if s, ok := vals[sourceAttr].(types.String); ok && s.ValueString() != "" {
@@ -166,6 +174,7 @@ func (r *objectResource) Create(ctx context.Context, req resource.CreateRequest,
 		resp.Diagnostics.AddError(fmt.Sprintf("Cannot create %s object", r.spec.RipeType), err.Error())
 		return
 	}
+	addRipeWarnings(&resp.Diagnostics, obj.Warnings)
 
 	fillUnknown(r.spec, vals, obj)
 	resp.State.Raw = req.Plan.Raw.Copy()
@@ -197,6 +206,7 @@ func (r *objectResource) Read(ctx context.Context, req resource.ReadRequest, res
 		resp.Diagnostics.AddError(fmt.Sprintf("Cannot read %s object %q", r.spec.RipeType, id.ValueString()), err.Error())
 		return
 	}
+	addRipeWarnings(&resp.Diagnostics, obj.Warnings)
 
 	vals := fromAttributes(r.spec, obj.Attributes, prior)
 	vals[idAttr] = id
@@ -224,6 +234,7 @@ func (r *objectResource) Update(ctx context.Context, req resource.UpdateRequest,
 		resp.Diagnostics.AddError(fmt.Sprintf("Cannot update %s object %q", r.spec.RipeType, id.ValueString()), err.Error())
 		return
 	}
+	addRipeWarnings(&resp.Diagnostics, obj.Warnings)
 
 	fillUnknown(r.spec, vals, obj)
 	resp.State.Raw = req.Plan.Raw.Copy()
@@ -242,7 +253,8 @@ func (r *objectResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	err := c.Delete(ctx, r.sourceOf(prior), r.spec.RipeType, id.ValueString(), deleteReason)
+	warnings, err := c.Delete(ctx, r.sourceOf(prior), r.spec.RipeType, id.ValueString(), deleteReason)
+	addRipeWarnings(&resp.Diagnostics, warnings)
 	if err != nil && !errors.Is(err, ripe.ErrNotFound) {
 		resp.Diagnostics.AddError(fmt.Sprintf("Cannot delete %s object %q", r.spec.RipeType, id.ValueString()), err.Error())
 	}

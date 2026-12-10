@@ -13,6 +13,8 @@ type Object struct {
 	Source     string
 	Attributes []Attribute
 	PrimaryKey []Attribute
+	// Warnings are the Warning severity messages of the answer, with their arguments filled in. A read, create or update fills them.
+	Warnings []Message
 }
 
 type wireObjects struct {

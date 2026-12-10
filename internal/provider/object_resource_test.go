@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -576,5 +577,30 @@ func TestResourceCreateExistingObject(t *testing.T) {
 			Config:      autNumConfig("EXAMPLE-AS", "remark"),
 			ExpectError: regexp.MustCompile(`(?s)status 409.*already exists`),
 		}},
+	})
+}
+
+func TestAddRipeWarnings(t *testing.T) {
+	var diags diag.Diagnostics
+	addRipeWarnings(&diags, []ripe.Message{{Severity: "Warning", Text: "first"}, {Severity: "Warning", Text: "second"}})
+	if len(diags) != 2 || diags.HasError() || diags.WarningsCount() != 2 {
+		t.Fatalf("diags = %v", diags)
+	}
+	if diags[0].Detail() != "first" || diags[1].Detail() != "second" {
+		t.Errorf("details = %q, %q", diags[0].Detail(), diags[1].Detail())
+	}
+}
+
+// A warning in a successful answer must not break create, read, update and delete.
+func TestResourceLifecycleWithWarnings(t *testing.T) {
+	f := newFakeRIPE(t)
+	f.warning = "The ds-rdata value is not valid"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{Config: autNumConfig("EXAMPLE-AS")},
+			{Config: autNumConfig("OTHER-AS")},
+		},
 	})
 }

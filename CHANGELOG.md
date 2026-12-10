@@ -6,6 +6,10 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ## [Unreleased]
 
+### Added
+
+- The resources and the data sources show the warnings of the RIPE Database as Terraform warnings, also when the call succeeds. Examples are a warning about an API key that expires soon, and a warning about a `ds-rdata` value.
+
 ### Fixed
 
 - A create no longer retries after a connection error or a 5xx answer. RIPE can finish the create anyway, and the retry failed with 409 and left an object that is not in the state. The error now says that the object may exist and that you can import it.

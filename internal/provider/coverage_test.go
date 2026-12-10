@@ -138,3 +138,17 @@ func TestSpecCoverage(t *testing.T) {
 		}
 	}
 }
+
+// A new object type must get its own description, not the generic fallback.
+func TestSpecDescriptions(t *testing.T) {
+	for _, spec := range objectSpecs() {
+		if spec.Description == "" {
+			t.Errorf("%s has no entry in descriptions in overrides.go", spec.RipeType)
+		}
+	}
+	for ripeType := range descriptions {
+		if !slices.ContainsFunc(objectSpecs(), func(s ObjectSpec) bool { return s.RipeType == ripeType }) {
+			t.Errorf("descriptions has an entry for %s, but no spec has this type", ripeType)
+		}
+	}
+}

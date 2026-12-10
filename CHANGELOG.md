@@ -6,6 +6,8 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Added
 
 - Provider settings `endpoint`, `default_source`, `api_key` and `passwords`. Each setting has an environment variable as a fallback: `RIPE_ENDPOINT`, `RIPE_SOURCE`, `RIPE_API_KEY` and `RIPE_PASSWORDS`. The provider accepts ephemeral and unknown values for `api_key` and `passwords`.
@@ -41,7 +43,8 @@ The major version stays 0 until the first stable release. A new feature or a new
 - Generator that makes the object type specs from the RIPE metadata templates.
 - GitHub Actions workflows for tests and releases, and Dependabot.
 
-[Unreleased]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/willhaben/terraform-provider-ripe/releases/tag/v0.1.0

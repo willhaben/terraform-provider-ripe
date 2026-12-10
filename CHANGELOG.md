@@ -6,6 +6,19 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ## [Unreleased]
 
+### Added
+
+- Provider settings `endpoint`, `default_source`, `api_key` and `passwords`. Each setting has an environment variable as a fallback: `RIPE_ENDPOINT`, `RIPE_SOURCE`, `RIPE_API_KEY` and `RIPE_PASSWORDS`. The provider accepts ephemeral and unknown values for `api_key` and `passwords`.
+
+### Changed
+
+- The provider rejects an endpoint that is not an https URL.
+- A write call without an API key or a password fails with an error that names the settings. Plan and read calls need no credentials.
+
+### Fixed
+
+- A resource now uses its own `source` in the request URL, so the URL and the request body always name the same source.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

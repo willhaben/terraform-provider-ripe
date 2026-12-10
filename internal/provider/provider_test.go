@@ -36,7 +36,7 @@ func TestProviderSchema(t *testing.T) {
 	for _, d := range resp.Diagnostics {
 		t.Errorf("diagnostic: %s: %s", d.Summary, d.Detail)
 	}
-	for _, name := range []string{"endpoint", "source", "api_key", "passwords"} {
+	for _, name := range []string{"endpoint", "default_source", "api_key", "passwords"} {
 		if !slices.ContainsFunc(resp.Provider.Block.Attributes, func(a *tfprotov6.SchemaAttribute) bool { return a.Name == name }) {
 			t.Errorf("provider schema has no %s", name)
 		}
@@ -177,10 +177,10 @@ func configureWith(t *testing.T, endpoint, apiKey, passwords tftypes.Value) (*pr
 	var sr provider.SchemaResponse
 	p.Schema(ctx, provider.SchemaRequest{}, &sr)
 	raw := tftypes.NewValue(sr.Schema.Type().TerraformType(ctx), map[string]tftypes.Value{
-		"endpoint":  endpoint,
-		"source":    tftypes.NewValue(tftypes.String, nil),
-		"api_key":   apiKey,
-		"passwords": passwords,
+		"endpoint":       endpoint,
+		"default_source": tftypes.NewValue(tftypes.String, nil),
+		"api_key":        apiKey,
+		"passwords":      passwords,
 	})
 	var resp provider.ConfigureResponse
 	p.Configure(ctx, provider.ConfigureRequest{Config: tfsdk.Config{Schema: sr.Schema, Raw: raw}}, &resp)
@@ -275,6 +275,25 @@ func TestProviderConfigOverEnvLifecycle(t *testing.T) {
 			Config: `
 provider "ripe" {
   passwords = ["secret"]
+}
+` + autNumConfig("EXAMPLE-AS"),
+			Check: resource.TestCheckResourceAttr("ripe_aut_num.test", "source", "TEST"),
+		}},
+	})
+}
+
+// Terraform reserves the argument name source in a provider block, so this test sets default_source there.
+func TestProviderDefaultSourceInBlockLifecycle(t *testing.T) {
+	clearProviderEnv(t)
+	f := newFakeRIPE(t)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factoriesWith(ripe.Config{}),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{{
+			Config: `
+provider "ripe" {
+  default_source = "TEST"
+  passwords      = ["secret"]
 }
 ` + autNumConfig("EXAMPLE-AS"),
 			Check: resource.TestCheckResourceAttr("ripe_aut_num.test", "source", "TEST"),

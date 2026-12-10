@@ -39,7 +39,7 @@ type ripeProvider struct {
 
 type providerModel struct {
 	Endpoint  types.String `tfsdk:"endpoint"`
-	Source    types.String `tfsdk:"source"`
+	Source    types.String `tfsdk:"default_source"`
 	APIKey    types.String `tfsdk:"api_key"`
 	Passwords types.List   `tfsdk:"passwords"`
 }
@@ -64,9 +64,9 @@ func (p *ripeProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp 
 				Optional:    true,
 				Description: "Base URL of the RIPE Database REST API. It must be an https URL. Use https://rest-test.db.ripe.net for the TEST database. Defaults to the environment variable RIPE_ENDPOINT, then to https://rest.db.ripe.net.",
 			},
-			"source": schema.StringAttribute{
+			"default_source": schema.StringAttribute{
 				Optional:    true,
-				Description: "Default source of the objects, for example RIPE or TEST. Defaults to the environment variable RIPE_SOURCE, then to RIPE.",
+				Description: "Default source of the objects, for example RIPE or TEST. A resource can set its own source. Defaults to the environment variable RIPE_SOURCE, then to RIPE.",
 			},
 			"api_key": schema.StringAttribute{
 				Optional:    true,
@@ -135,7 +135,7 @@ func resolveSettings(ctx context.Context, m providerModel, getenv func(string) s
 		return getenv(env)
 	}
 	s.endpoint = str("endpoint", m.Endpoint, envEndpoint)
-	s.source = str("source", m.Source, envSource)
+	s.source = str("default_source", m.Source, envSource)
 	s.apiKey = str("api_key", m.APIKey, envAPIKey)
 
 	// The list is one value: one unknown element makes the whole list unknown.
@@ -221,7 +221,7 @@ func (p *ripeProvider) Configure(ctx context.Context, req provider.ConfigureRequ
 	}
 	// An unknown endpoint or source must not fall back to a default, because the call could reach the wrong database.
 	for _, name := range s.unknown {
-		if name == "endpoint" || name == "source" {
+		if name == "endpoint" || name == "default_source" {
 			data.unknown = append(data.unknown, name)
 		}
 	}

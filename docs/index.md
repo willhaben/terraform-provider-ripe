@@ -17,6 +17,6 @@ Manages objects in the RIPE Database. All settings are optional. Plan and valida
 ### Optional
 
 - `api_key` (String, Sensitive) RIPE API key for HTTP Basic authentication. It is the Base64 string that RIPE shows when it makes the key. Defaults to the environment variable RIPE_API_KEY. Write calls need an API key or a password.
+- `default_source` (String) Default source of the objects, for example RIPE or TEST. A resource can set its own source. Defaults to the environment variable RIPE_SOURCE, then to RIPE.
 - `endpoint` (String) Base URL of the RIPE Database REST API. It must be an https URL. Use https://rest-test.db.ripe.net for the TEST database. Defaults to the environment variable RIPE_ENDPOINT, then to https://rest.db.ripe.net.
 - `passwords` (List of String, Sensitive) Maintainer passwords. The provider sends each password with every request. Defaults to the environment variable RIPE_PASSWORDS, a comma-separated list. Write calls need an API key or a password.
-- `source` (String) Default source of the objects, for example RIPE or TEST. Defaults to the environment variable RIPE_SOURCE, then to RIPE.

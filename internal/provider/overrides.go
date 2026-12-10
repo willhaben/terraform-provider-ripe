@@ -12,6 +12,28 @@ type typeOverride struct {
 	computedOnly []string
 }
 
+// descriptions are the resource descriptions, one sentence for each object type.
+var descriptions = map[string]string{
+	"aut-num":      "Manages an `aut-num` object. It describes an autonomous system (AS) and its routing policy.",
+	"as-set":       "Manages an `as-set` object. It groups autonomous system numbers and other AS sets under one name.",
+	"route":        "Manages a `route` object. It says which AS announces an IPv4 prefix.",
+	"route6":       "Manages a `route6` object. It says which AS announces an IPv6 prefix.",
+	"route-set":    "Manages a `route-set` object. It groups route prefixes under one name.",
+	"filter-set":   "Manages a `filter-set` object. It names a routing policy filter.",
+	"peering-set":  "Manages a `peering-set` object. It groups peerings under one name.",
+	"rtr-set":      "Manages an `rtr-set` object. It groups routers under one name.",
+	"inet-rtr":     "Manages an `inet-rtr` object. It describes a router that takes part in inter-domain routing.",
+	"inetnum":      "Manages an `inetnum` object. It describes a range of IPv4 addresses and its assignment status.",
+	"inet6num":     "Manages an `inet6num` object. It describes an IPv6 prefix and its assignment status.",
+	"domain":       "Manages a `domain` object. It describes a reverse DNS delegation and its name servers.",
+	"person":       "Manages a `person` object. It describes a natural person that is a contact for other objects.",
+	"role":         "Manages a `role` object. It describes a group of people or a team that is a contact for other objects.",
+	"mntner":       "Manages a `mntner` object. It describes a maintainer that holds the authentication data for other objects.",
+	"organisation": "Manages an `organisation` object. It describes an organisation that holds resources or has a relation to them.",
+	"irt":          "Manages an `irt` object. It describes an incident response team that handles security reports.",
+	"key-cert":     "Manages a `key-cert` object. It stores a public PGP or X.509 key that maintainers can use for authentication.",
+}
+
 var overrides = map[string]typeOverride{
 	"person":       {autoKeys: []string{"nic-hdl"}},
 	"role":         {autoKeys: []string{"nic-hdl"}},
@@ -25,6 +47,7 @@ var overrides = map[string]typeOverride{
 func applyOverrides(spec ObjectSpec) ObjectSpec {
 	o := overrides[spec.RipeType]
 	out := spec
+	out.Description = descriptions[spec.RipeType]
 	out.Attrs = slices.Clone(spec.Attrs)
 	for i := range out.Attrs {
 		a := &out.Attrs[i]

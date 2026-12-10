@@ -40,6 +40,8 @@ type ObjectSpec struct {
 	RipeType string
 	// TfType is the Terraform resource type, for example "ripe_aut_num".
 	TfType string
+	// Description is the resource description. Overrides set it.
+	Description string
 	// Attrs are the attributes in template order. The provider writes them in this order.
 	Attrs []AttrSpec
 }
@@ -91,8 +93,12 @@ func (s ObjectSpec) buildSchema() schema.Schema {
 			}
 		}
 	}
+	desc := s.Description
+	if desc == "" {
+		desc = fmt.Sprintf("Manages a RIPE Database `%s` object.", s.RipeType)
+	}
 	return schema.Schema{
-		Description: fmt.Sprintf("Manages a RIPE Database `%s` object.", s.RipeType),
+		Description: desc,
 		Attributes:  attrs,
 	}
 }
@@ -142,7 +148,7 @@ func attrSchema(a AttrSpec) schema.Attribute {
 func attrDescription(a AttrSpec) string {
 	switch a.RipeName {
 	case sourceAttr:
-		return "The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its own `source` setting. A change replaces the object."
+		return "The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object."
 	case createdAttr:
 		return "The time when the server made the object. The server sets this value."
 	case lastModifiedAttr:

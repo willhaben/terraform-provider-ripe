@@ -6,6 +6,10 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ## [Unreleased]
 
+### Added
+
+- A description for each resource, an example and an import example for each resource, and a provider documentation page. The page explains authentication, the TEST database, ephemeral credentials, write-only attributes and sources.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

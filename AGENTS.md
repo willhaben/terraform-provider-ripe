@@ -268,9 +268,11 @@ First read the RPKI Management API docs (link in "RPKI ROAs"). If it exists, als
 
 Use `terraform-plugin-testing`. Tests run only with `TF_ACC=1`, against the TEST database (`RIPE_ENDPOINT=https://rest-test.db.ripe.net`, `RIPE_SOURCE=TEST`, `RIPE_PASSWORDS`, `RIPE_TEST_MNTNER`). First test: create a `ripe_mntner` and `ripe_person`, then `ripe_aut_num`, `ripe_as_set`, `ripe_route`, `ripe_route6`. Give each an import step and an update step. Add the ephemeral-credentials test from "Ephemeral credentials". Do not run the tests. The user runs `make testacc` with their credentials. Report the commands.
 
-### T6 docs and examples (todo, sonnet, deps: T4)
+### T6 docs and examples (done, sonnet, deps: T4)
 
 Write `examples/provider/provider.tf` and `examples/resources/ripe_<type>/resource.tf` plus `import.sh` for each type. Write `templates/index.md.tmpl`. Generate `docs/` with `tfplugindocs`. Resource descriptions come from the generator. Add a one-sentence `Description` per object type in `overrides.go` (STE wording).
+
+T6 decisions: Each resource has a folder `examples/resources/ripe_<type>/` with `resource.tf`, `import.sh` and `import-by-string-id.tf`. The last file is an `import` block, which tfplugindocs v0.25 shows in the docs. `examples/provider/provider.tf` is the provider example. The ephemeral Vault example is in `templates/index.md.tmpl`, because tfplugindocs reads only one provider example. The examples use documentation values only (AS64496, `192.0.2.0/24`, `198.51.100.0/24`, `2001:db8::/32`, `example.net`) and the placeholder handles `EXAMPLE-MNT` and `AA1-RIPE`. The person, role and organisation examples do not set the key attribute. The mntner and irt examples take the secret `auth` line from an ephemeral variable and send it with `auth_wo`. The resource description is `descriptions` in `overrides.go`. `applyOverrides` copies it into `ObjectSpec.Description`, and `buildSchema` uses it. A new object type needs an entry in `descriptions`, an example folder and a check that the example uses valid attribute names. T9 must add `examples/resources/ripe_roa/` in the same layout, a section for `rpki_*` settings in `templates/index.md.tmpl`, and the RPKI settings in `examples/provider/provider.tf`. T10 writes `templates/guides/import.md.tmpl`. The provider page already has the sections Authentication, TEST database, Ephemeral credentials, Write-only attributes, Sources and Object keys, and the guide can link to them.
 
 ### T7 data source (done, sonnet, deps: T4, optional)
 

@@ -3,8 +3,8 @@ package provider
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"fmt"
-	"math/rand/v2"
 	"os"
 	"regexp"
 	"slices"
@@ -260,8 +260,8 @@ resource "ripe_organisation" "test" {
 	})
 }
 
-// accPGPKey makes a PGP key pair and returns the key ID (the last 8 hex digits of the fingerprint) and the armored public key lines.
-func accPGPKey(t *testing.T, name string) (string, []string) {
+// accPGPKey makes a PGP key pair and returns the key ID (the last 8 hex digits of the fingerprint), the full fingerprint in upper case hex and the armored public key lines.
+func accPGPKey(t *testing.T, name string) (keyID, fingerprint string, lines []string) {
 	t.Helper()
 	e, err := openpgp.NewEntity(name, "", name+"@example.net", &packet.Config{RSABits: 2048})
 	if err != nil {
@@ -278,31 +278,47 @@ func accPGPKey(t *testing.T, name string) (string, []string) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return strings.ToUpper(e.PrimaryKey.KeyIdShortString()), strings.Split(strings.TrimSpace(buf.String()), "\n")
+	return strings.ToUpper(e.PrimaryKey.KeyIdShortString()), strings.ToUpper(hex.EncodeToString(e.PrimaryKey.Fingerprint)), strings.Split(strings.TrimSpace(buf.String()), "\n")
 }
 
-// TestAccKeyCertPGP checks a PGP key-cert with the key PGPKEY-<id>. The certif lines must round trip with no drift, and a key with a wrong ID must fail.
-// A failure in step 1 means that RIPE rejected the generated key, or changed certif, for example the empty line after the armor header. The error text or the plan shows which.
-// Step 3 must fail at create, because RIPE compares the key ID with the key. If it passes, RIPE does not check the ID.
-func TestAccKeyCertPGP(t *testing.T) {
-	n := newAccNames()
-	keyID, lines := accPGPKey(t, "tfacc-"+strings.ToLower(n.suffix))
+// accKeyCertConfig makes a PGP key-cert resource with the given key ID and certif lines. The maintainer is ripe_mntner.test.
+func accKeyCertConfig(resName, keyID string, lines []string) string {
 	quoted := make([]string, len(lines))
 	for i, l := range lines {
 		quoted[i] = fmt.Sprintf("%q", l)
 	}
+	return fmt.Sprintf(`
+resource "ripe_key_cert" %q {
+  key_cert = "PGPKEY-%s"
+  certif   = [%s]
+  mnt_by   = [ripe_mntner.test.mntner]
+}
+`, resName, keyID, strings.Join(quoted, ", "))
+}
+
+// checkFingerprint fails unless the fingerpr attribute holds the fingerprint of the real key, whatever the spacing.
+func checkFingerprint(name, want string) resource.TestCheckFunc {
+	return resource.TestCheckResourceAttrWith(name, "fingerpr", func(got string) error {
+		if norm := strings.ToUpper(strings.ReplaceAll(got, " ", "")); norm != want {
+			return fmt.Errorf("fingerpr is %q, but the real key has the fingerprint %q", got, want)
+		}
+		return nil
+	})
+}
+
+// TestAccKeyCertPGP checks a PGP key-cert with the key PGPKEY-<id>. The certif lines must round trip with no drift.
+// RIPE accepts a key ID that does not match the key (tested in TEST), so step 3 expects that the create works, and that fingerpr holds the fingerprint of the real key, not the wrong ID.
+// A failure in step 1 means that RIPE rejected the generated key, or changed certif, for example the empty line after the armor header. The error text or the plan shows which.
+// A failure in step 3 means that RIPE now checks the key ID, or that it takes fingerpr from somewhere else. The message shows the value.
+func TestAccKeyCertPGP(t *testing.T) {
+	n := newAccNames()
+	keyID, fingerprint, lines := accPGPKey(t, "tfacc-"+strings.ToLower(n.suffix))
 	wrongID := "00000000"
 	if keyID == wrongID {
 		wrongID = "11111111"
 	}
 	config := func(id string) string {
-		return accBaseConfig(n) + fmt.Sprintf(`
-resource "ripe_key_cert" "test" {
-  key_cert = "PGPKEY-%s"
-  certif   = [%s]
-  mnt_by   = [ripe_mntner.test.mntner]
-}
-`, id, strings.Join(quoted, ", "))
+		return accBaseConfig(n) + accKeyCertConfig("test", id, lines)
 	}
 	const name = "ripe_key_cert.test"
 	resource.Test(t, resource.TestCase{
@@ -316,7 +332,7 @@ resource "ripe_key_cert" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "id", "PGPKEY-"+keyID),
 					resource.TestCheckResourceAttr(name, "method", "PGP"),
-					resource.TestCheckResourceAttrSet(name, "fingerpr"),
+					checkFingerprint(name, fingerprint),
 				),
 			},
 			{
@@ -325,8 +341,17 @@ resource "ripe_key_cert" "test" {
 				PlanOnly: true,
 			},
 			{
-				Config:      config(wrongID),
-				ExpectError: regexp.MustCompile(`(?s)Cannot\s+create\s+key-cert`),
+				// The key ID changes, so the key-cert is replaced. RIPE does not compare the ID with the key.
+				Config: config(wrongID),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "id", "PGPKEY-"+wrongID),
+					resource.TestCheckResourceAttr(name, "method", "PGP"),
+					checkFingerprint(name, fingerprint),
+				),
+			},
+			{
+				Config:   config(wrongID),
+				PlanOnly: true,
 			},
 		},
 	})
@@ -339,16 +364,16 @@ resource "ripe_key_cert" "test" {
 func TestAccOrgReferenceCheckOnModify(t *testing.T) {
 	n := newAccNames()
 	locked := "TFACC-" + n.suffix + "-LOCKED-MNT"
-	// RIPE does not check that the key-cert of a PGPKEY auth line exists, and the REST API cannot use a PGP signature, so the API key never satisfies this line.
-	authLine := fmt.Sprintf("PGPKEY-%08X", rand.Uint32())
+	// RIPE needs an existing key-cert for a PGPKEY auth line, and the REST API cannot use a PGP signature, so the API key never satisfies this line.
+	keyID, _, keyLines := accPGPKey(t, "tfacc-"+strings.ToLower(n.suffix))
 	config := func(mntRef, remark string, extra bool) string {
-		cfg := accMntnerConfig(n) + fmt.Sprintf(`
+		cfg := accMntnerConfig(n) + accKeyCertConfig("lock", keyID, keyLines) + fmt.Sprintf(`
 resource "ripe_mntner" "locked" {
   mntner  = %[1]q
   admin_c = [%[2]q]
   upd_to  = ["tfacc@example.net"]
   mnt_by  = [ripe_mntner.test.mntner]
-  auth    = [%[3]q]
+  auth    = [ripe_key_cert.lock.id]
 }
 
 resource "ripe_organisation" "test" {
@@ -356,21 +381,21 @@ resource "ripe_organisation" "test" {
   org_type = "OTHER"
   address  = ["Example Street 1", "Vienna"]
   e_mail   = ["tfacc@example.net"]
-  mnt_ref  = %[4]s
+  mnt_ref  = %[3]s
   mnt_by   = [ripe_mntner.test.mntner]
 }
 
 resource "ripe_mntner" "referencing" {
-  mntner          = "TFACC-%[5]s-REF-MNT"
+  mntner          = "TFACC-%[4]s-REF-MNT"
   admin_c         = [%[2]q]
   upd_to          = ["tfacc@example.net"]
   mnt_by          = [ripe_mntner.test.mntner]
   org             = [ripe_organisation.test.organisation]
-  remarks         = [%[6]q]
-  auth_wo         = [%[7]q]
+  remarks         = [%[5]q]
+  auth_wo         = [%[6]q]
   auth_wo_version = 1
 }
-`, locked, os.Getenv(envTestContact), authLine, mntRef, n.suffix, remark, os.Getenv(envTestAuth))
+`, locked, os.Getenv(envTestContact), mntRef, n.suffix, remark, os.Getenv(envTestAuth))
 		if extra {
 			cfg += fmt.Sprintf(`
 resource "ripe_mntner" "added" {

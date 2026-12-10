@@ -423,3 +423,224 @@ resource "ripe_person" "test" {
 		},
 	})
 }
+
+func TestAccKeyCertX509(t *testing.T) {
+	n := newAccNames()
+	certif := accCertificateLines(t, "tfacc-"+n.suffix)
+	quoted := make([]string, len(certif))
+	for i, l := range certif {
+		quoted[i] = fmt.Sprintf("%q", l)
+	}
+	config := func(remark string) string {
+		return accBaseConfig(n) + fmt.Sprintf(`
+resource "ripe_key_cert" "test" {
+  key_cert = "AUTO-1"
+  certif   = [%s]
+  remarks  = [%q]
+  mnt_by   = [ripe_mntner.test.mntner]
+}
+`, strings.Join(quoted, ", "), remark)
+	}
+	const name = "ripe_key_cert.test"
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { accPreCheck(t) },
+		ProtoV6ProviderFactories: accFactories(),
+		TerraformVersionChecks:   writeOnlyChecks,
+		CheckDestroy:             accCheckDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config("one"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestMatchResourceAttr(name, "id", regexp.MustCompile(`^X509-[0-9]+$`)),
+					resource.TestCheckResourceAttr(name, "key_cert", "AUTO-1"),
+					resource.TestCheckResourceAttr(name, "remarks.0", "one"),
+				),
+			},
+			{
+				// The refresh reads X509-<n>. The plan must stay empty.
+				Config:   config("one"),
+				PlanOnly: true,
+			},
+			{
+				Config: config("two"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.TestCheckResourceAttr(name, "remarks.0", "two"),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// The state keeps the configured AUTO-1, and the import reads the key from the server.
+				ImportStateVerifyIgnore: []string{"key_cert"},
+			},
+		},
+	})
+}
+
+// TestAccIrt creates an irt. RIPE NCC normally makes irt objects after an e-mail request, but the TEST database accepts a new one.
+func TestAccIrt(t *testing.T) {
+	n := newAccNames()
+	config := func(remark string) string {
+		return accBaseConfig(n) + fmt.Sprintf(`
+resource "ripe_irt" "test" {
+  irt             = "IRT-TFACC-%[1]s"
+  address         = ["Example Street 1", "Vienna"]
+  e_mail          = ["tfacc@example.net"]
+  admin_c         = [ripe_person.test.nic_hdl]
+  tech_c          = [ripe_person.test.nic_hdl]
+  mnt_by          = [ripe_mntner.test.mntner]
+  auth_wo         = [%[2]q]
+  auth_wo_version = 1
+  remarks         = [%[3]q]
+}
+`, n.suffix, os.Getenv(envTestAuth), remark)
+	}
+	const name = "ripe_irt.test"
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { accPreCheck(t) },
+		ProtoV6ProviderFactories: accFactories(),
+		TerraformVersionChecks:   writeOnlyChecks,
+		CheckDestroy:             accCheckDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config("one"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "remarks.0", "one"),
+					checkNoSecret(envAPIKey, envTestAuth),
+				),
+			},
+			{
+				Config: config("two"),
+				Check:  resource.TestCheckResourceAttr(name, "remarks.0", "two"),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// RIPE never returns the auth lines, and a write-only value is never in the state.
+				ImportStateVerifyIgnore: []string{"auth", "auth_wo_version"},
+			},
+		},
+	})
+}
+
+// accSetTest makes a set with a top-level name. Such a name needs only mnt-by, so no parent object must exist.
+func accSetTest(t *testing.T, resourceType, nameAttr, prefix, extra string) {
+	n := newAccNames()
+	setName := prefix + "-TFACC-" + n.suffix
+	config := func(descr string) string {
+		return accBaseConfig(n) + fmt.Sprintf(`
+resource %[1]q "test" {
+  %[2]s   = %[3]q
+  descr   = [%[4]q]
+  admin_c = [ripe_person.test.nic_hdl]
+  tech_c  = [ripe_person.test.nic_hdl]
+  mnt_by  = [ripe_mntner.test.mntner]
+%[5]s
+}
+`, resourceType, nameAttr, setName, descr, extra)
+	}
+	name := resourceType + ".test"
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { accPreCheck(t) },
+		ProtoV6ProviderFactories: accFactories(),
+		TerraformVersionChecks:   writeOnlyChecks,
+		CheckDestroy:             accCheckDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config("one"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "id", setName),
+					resource.TestCheckResourceAttr(name, "descr.0", "one"),
+				),
+			},
+			{
+				Config: config("two"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.TestCheckResourceAttr(name, "descr.0", "two"),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+func TestAccRouteSet(t *testing.T) {
+	accSetTest(t, "ripe_route_set", "route_set", "RS", `  members = ["192.0.2.0/24"]`)
+}
+
+func TestAccFilterSet(t *testing.T) {
+	accSetTest(t, "ripe_filter_set", "filter_set", "FLTR", `  filter  = "{192.0.2.0/24}"`)
+}
+
+func TestAccPeeringSet(t *testing.T) {
+	accSetTest(t, "ripe_peering_set", "peering_set", "PRNG", `  peering = ["AS64496 at 192.0.2.1"]`)
+}
+
+func TestAccRtrSet(t *testing.T) {
+	accSetTest(t, "ripe_rtr_set", "rtr_set", "RTRS", "")
+}
+
+// TestAccInetRtrMemberOf checks that member_of round-trips. RIPE checks member-of against mbrs-by-ref of the set.
+func TestAccInetRtrMemberOf(t *testing.T) {
+	n := newAccNames()
+	setName := "RTRS-TFACC-" + n.suffix
+	config := func(remark string) string {
+		return accBaseConfig(n) + fmt.Sprintf(`
+resource "ripe_rtr_set" "test" {
+  rtr_set     = %[1]q
+  mbrs_by_ref = [ripe_mntner.test.mntner]
+  admin_c     = [ripe_person.test.nic_hdl]
+  tech_c      = [ripe_person.test.nic_hdl]
+  mnt_by      = [ripe_mntner.test.mntner]
+}
+
+resource "ripe_inet_rtr" "test" {
+  inet_rtr  = "tfacc-%[2]s.example.net"
+  local_as  = %[3]q
+  ifaddr    = ["192.0.2.1 masklen 24"]
+  member_of = [ripe_rtr_set.test.rtr_set]
+  admin_c   = [ripe_person.test.nic_hdl]
+  tech_c    = [ripe_person.test.nic_hdl]
+  mnt_by    = [ripe_mntner.test.mntner]
+  remarks   = [%[4]q]
+}
+`, setName, strings.ToLower(n.suffix), n.asn, remark)
+	}
+	const name = "ripe_inet_rtr.test"
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { accPreCheck(t) },
+		ProtoV6ProviderFactories: accFactories(),
+		TerraformVersionChecks:   writeOnlyChecks,
+		CheckDestroy:             accCheckDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config("one"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "member_of.0", setName),
+					resource.TestCheckResourceAttr(name, "remarks.0", "one"),
+				),
+			},
+			{
+				Config:   config("one"),
+				PlanOnly: true,
+			},
+			{
+				Config: config("two"),
+				Check:  resource.TestCheckResourceAttr(name, "remarks.0", "two"),
+			},
+			{
+				ResourceName:      name,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}

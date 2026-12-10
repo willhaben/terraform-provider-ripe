@@ -2,13 +2,21 @@ package provider
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	cryptorand "crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"math/rand/v2"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
@@ -80,6 +88,7 @@ func accPrefixPreCheck(t *testing.T, prefixEnv string) {
 // accNames are the random names of the objects of one test.
 type accNames struct {
 	mntner string
+	suffix string
 	asn    string
 	asSet  string
 }
@@ -90,6 +99,7 @@ func newAccNames() accNames {
 	asn := "AS" + strconv.Itoa(4200000000+rand.IntN(94967295))
 	return accNames{
 		mntner: "TFACC-" + suffix + "-MNT",
+		suffix: suffix,
 		asn:    asn,
 		// RIPE accepts only hierarchical names for a new as-set.
 		asSet: asn + ":AS-TFACC-" + suffix,
@@ -233,4 +243,25 @@ func checkNoSecret(envs ...string) tfresource.TestCheckFunc {
 		}
 	}
 	return tfresource.ComposeAggregateTestCheckFunc(checks...)
+}
+
+// accCertificateLines makes a self-signed X.509 certificate and returns its PEM lines, as RIPE stores them in certif.
+func accCertificateLines(t *testing.T, commonName string) []string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), cryptorand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(time.Now().UnixNano()),
+		Subject:      pkix.Name{CommonName: commonName},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+	}
+	der, err := x509.CreateCertificate(cryptorand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemText := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	return strings.Split(strings.TrimSpace(string(pemText)), "\n")
 }

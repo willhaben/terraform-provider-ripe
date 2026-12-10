@@ -6,6 +6,8 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
 ### Added
 
 - A description for each resource, an example and an import example for each resource, and a provider documentation page. The page explains authentication, the TEST database, ephemeral credentials, write-only attributes and sources.
@@ -55,7 +57,8 @@ The major version stays 0 until the first stable release. A new feature or a new
 - Generator that makes the object type specs from the RIPE metadata templates.
 - GitHub Actions workflows for tests and releases, and Dependabot.
 
-[Unreleased]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.1.1...v0.2.0

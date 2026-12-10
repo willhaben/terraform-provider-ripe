@@ -96,6 +96,9 @@ func nullModel() providerModel {
 		Source:    types.StringNull(),
 		APIKey:    types.StringNull(),
 		Passwords: types.ListNull(types.StringType),
+
+		RPKIEndpoint: types.StringNull(),
+		RPKIAPIKey:   types.StringNull(),
 	}
 }
 
@@ -172,6 +175,13 @@ func TestResolveSettingsUnknownPasswordElement(t *testing.T) {
 // configureWith runs Configure with raw provider values.
 func configureWith(t *testing.T, endpoint, apiKey, passwords tftypes.Value) (*providerData, diag.Diagnostics) {
 	t.Helper()
+	null := tftypes.NewValue(tftypes.String, nil)
+	return configureWithRPKI(t, null, null, endpoint, apiKey, passwords)
+}
+
+// configureWithRPKI runs Configure with raw provider values, including the RPKI settings.
+func configureWithRPKI(t *testing.T, rpkiEndpoint, rpkiAPIKey, endpoint, apiKey, passwords tftypes.Value) (*providerData, diag.Diagnostics) {
+	t.Helper()
 	ctx := context.Background()
 	p := &ripeProvider{version: "test"}
 	var sr provider.SchemaResponse
@@ -181,6 +191,8 @@ func configureWith(t *testing.T, endpoint, apiKey, passwords tftypes.Value) (*pr
 		"default_source": tftypes.NewValue(tftypes.String, nil),
 		"api_key":        apiKey,
 		"passwords":      passwords,
+		"rpki_endpoint":  rpkiEndpoint,
+		"rpki_api_key":   rpkiAPIKey,
 	})
 	var resp provider.ConfigureResponse
 	p.Configure(ctx, provider.ConfigureRequest{Config: tfsdk.Config{Schema: sr.Schema, Raw: raw}}, &resp)
@@ -189,7 +201,7 @@ func configureWith(t *testing.T, endpoint, apiKey, passwords tftypes.Value) (*pr
 }
 
 func TestConfigureUnknownCredentials(t *testing.T) {
-	for _, k := range []string{envEndpoint, envSource, envAPIKey, envPasswords} {
+	for _, k := range []string{envEndpoint, envSource, envAPIKey, envPasswords, envRPKIEndpoint, envRPKIAPIKey} {
 		t.Setenv(k, "")
 	}
 	listType := tftypes.List{ElementType: tftypes.String}
@@ -220,7 +232,7 @@ func TestConfigureUnknownCredentials(t *testing.T) {
 }
 
 func TestConfigureKeepsNothingBetweenCalls(t *testing.T) {
-	for _, k := range []string{envEndpoint, envSource, envAPIKey, envPasswords} {
+	for _, k := range []string{envEndpoint, envSource, envAPIKey, envPasswords, envRPKIEndpoint, envRPKIAPIKey} {
 		t.Setenv(k, "")
 	}
 	null := tftypes.NewValue(tftypes.String, nil)
@@ -258,7 +270,7 @@ func TestUnknownEndpointBlocksCalls(t *testing.T) {
 // clearProviderEnv removes the provider settings from the environment of one test.
 func clearProviderEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{envEndpoint, envSource, envAPIKey, envPasswords} {
+	for _, k := range []string{envEndpoint, envSource, envAPIKey, envPasswords, envRPKIEndpoint, envRPKIAPIKey} {
 		t.Setenv(k, "")
 	}
 }
@@ -403,4 +415,56 @@ resource "ripe_aut_num" "test" {
 			},
 		},
 	})
+}
+
+func TestResolveRPKISettings(t *testing.T) {
+	s, diags := resolveSettings(context.Background(), nullModel(), env(map[string]string{
+		envRPKIEndpoint: "https://localcert.ripe.net/api/rpki",
+		envRPKIAPIKey:   "rpki-key",
+	}))
+	if diags.HasError() {
+		t.Fatal(diags)
+	}
+	if s.rpkiEndpoint != "https://localcert.ripe.net/api/rpki" || s.rpkiAPIKey != "rpki-key" {
+		t.Errorf("settings = %+v", s)
+	}
+
+	m := nullModel()
+	m.RPKIEndpoint = types.StringValue("http://localcert.ripe.net/api/rpki")
+	if _, diags := resolveSettings(context.Background(), m, env(nil)); !diags.HasError() {
+		t.Error("an http RPKI endpoint must fail")
+	}
+
+	m = nullModel()
+	m.RPKIAPIKey = types.StringUnknown()
+	m.RPKIEndpoint = types.StringUnknown()
+	s, diags = resolveSettings(context.Background(), m, env(map[string]string{envRPKIAPIKey: "from-env"}))
+	if diags.HasError() {
+		t.Fatal(diags)
+	}
+	if s.rpkiAPIKey != "" || !slices.Contains(s.unknown, "rpki_api_key") || !slices.Contains(s.unknown, "rpki_endpoint") {
+		t.Errorf("unknown RPKI settings: %+v", s)
+	}
+}
+
+func TestConfigureUnknownRPKISettings(t *testing.T) {
+	clearProviderEnv(t)
+	unknown := tftypes.NewValue(tftypes.String, tftypes.UnknownValue)
+	null := tftypes.NewValue(tftypes.String, nil)
+	nullList := tftypes.NewValue(tftypes.List{ElementType: tftypes.String}, nil)
+	data, diags := configureWithRPKI(t, unknown, unknown, null, null, nullList)
+	if diags.HasError() {
+		t.Fatalf("unknown RPKI settings must not fail: %v", diags)
+	}
+	if data.rpki.HasCredentials() {
+		t.Error("an unknown RPKI key must give a client without a key")
+	}
+	r := &roaResource{data: data}
+	var d diag.Diagnostics
+	if r.client(&d) != nil || !d.HasError() {
+		t.Error("an unknown RPKI endpoint must block RPKI calls")
+	}
+	if len(data.unknown) != 0 {
+		t.Errorf("database settings blocked: %q", data.unknown)
+	}
 }

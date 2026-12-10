@@ -66,6 +66,8 @@ func TestSpecCoverage(t *testing.T) {
 		r.Metadata(t.Context(), fwresource.MetadataRequest{}, &meta)
 		resources[meta.TypeName] = r
 	}
+	// ripe_roa is not a database object, so no template covers it. TestRoaCoverage checks it.
+	delete(resources, "ripe_roa")
 	if len(resources) != len(files) {
 		t.Errorf("%d resources, %d templates", len(resources), len(files))
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/willhaben/terraform-provider-ripe/internal/ripe"
+	"github.com/willhaben/terraform-provider-ripe/internal/rpki"
 )
 
 const deleteReason = "Deleted by terraform-provider-ripe"
@@ -33,6 +34,10 @@ type providerData struct {
 	source string
 	// unknown names the settings (endpoint or source) that Terraform does not know yet.
 	unknown []string
+	// rpki is the client of the RPKI Management API.
+	rpki *rpki.Client
+	// rpkiUnknown names the RPKI settings (the endpoint) that Terraform does not know yet.
+	rpkiUnknown []string
 }
 
 // objectResource manages one RIPE object type. Its spec has the overrides applied.

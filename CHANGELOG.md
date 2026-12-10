@@ -9,6 +9,8 @@ The major version stays 0 until the first stable release. A new feature or a new
 ### Added
 
 - A description for each resource, an example and an import example for each resource, and a provider documentation page. The page explains authentication, the TEST database, ephemeral credentials, write-only attributes and sources.
+- Resource `ripe_roa` for Route Origin Authorisations in the RIPE NCC RPKI service. A change of any attribute replaces the ROA.
+- Provider settings `rpki_endpoint` and `rpki_api_key`, with the environment variables `RIPE_RPKI_ENDPOINT` and `RIPE_RPKI_API_KEY`. The provider accepts an ephemeral or unknown `rpki_api_key`.
 
 ## [0.4.0] - 2026-12-10
 

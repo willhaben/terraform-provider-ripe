@@ -314,6 +314,16 @@ The guide must cover these points. Use `import` blocks (Terraform 1.5 or later) 
 
 Test the guide. Add a lifecycle test with the fake RIPE server that imports an object with an `import` block and checks that `-generate-config-out` gives a configuration that plans with no changes, or record in "T10 decisions" which attributes the user must edit. Run the shell example once against production with read-only GETs on a public maintainer, for example `RIPE-NCC-HM-MNT`, and limit it to a few objects.
 
+### T11 example test in Go (todo, sonnet, deps: T6, T9)
+
+Replace `scripts/validate-examples.sh` with a Go test, so that `go test ./...` checks the examples and the repository needs no shell script for it. The script runs `terraform fmt -check` and `terraform validate` on every example against a local build of the provider. The Go test must check the same things, and more if it is cheap.
+
+Write `TestExamples` in `internal/provider/examples_test.go`. It finds every folder below `examples/provider`, `examples/resources` and `examples/data-sources`, and runs one subtest per folder. For each folder, it loads all `.tf` files and runs them with `resource.UnitTest` from `terraform-plugin-testing` against the fake RIPE server and the fake RPKI server. Use the `ripeConfig` and `rpkiConfig` hooks, so that the endpoints in `examples/provider/provider.tf` do not matter. Give values to the example variables with `ConfigVariables`. Seed the fake servers with the objects that the `import` blocks need, or make the fake servers answer any key. Use a plan-only step: the test proves that Terraform accepts the configuration, and that the import blocks and the provider calls work. Write down in "T11 decisions" what the test does not check that the script checked, if anything.
+
+Check the formatting in Go, without the `terraform` binary for this part: format each file with `hclwrite.Format` from `github.com/hashicorp/hcl/v2/hclwrite`, and fail when the result differs from the file. Name the file in the error.
+
+Then remove `scripts/validate-examples.sh` and the `scripts/` folder if it is empty, the `examples` target in the `Makefile`, and the `make examples` step in `.github/workflows/test.yml`. Update the checks in "Rules for agents", so that they no longer name `make examples`. Prove the test with one broken example (for example a string where the schema wants a list, as in the `country` bug that the script found) and one badly formatted file; do not commit them. Tests only, so add no `CHANGELOG.md` entry.
+
 ## Open questions for the user
 
 Release signing key (T8): who owns the GPG key and the registry account for `willhaben`? This is deferred until publishing matters. Version tags exist already. `release.yml` runs only when the repository variable `RELEASES_ENABLED` is `true`, so a tag push does not publish a release before then. The tags `v0.1.0` and `v0.1.1` exist only in the user's local clone. Their commits have a `release.yml` without this guard, so a push of these tags starts two release runs that fail. The user pushes them later. Until then, the `CHANGELOG.md` compare links for `0.1.0`, `0.1.1` and `0.2.0` do not work. Do not delete or move these tags.

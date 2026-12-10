@@ -17,6 +17,16 @@ var ErrNoCredentials = errors.New("ripe: no credentials for a write call: set ap
 type Message struct {
 	Severity string
 	Text     string
+	// Attribute is the name of the attribute that the message is about, or empty. The client does not keep the attribute value, because it can hold a secret such as an auth line.
+	Attribute string
+}
+
+// String returns the text, with the attribute name in front when the message has one.
+func (m Message) String() string {
+	if m.Attribute == "" {
+		return m.Text
+	}
+	return m.Attribute + ": " + m.Text
 }
 
 // APIError is a failed API call. Messages holds the Error severity messages with their arguments filled in.
@@ -30,7 +40,7 @@ type APIError struct {
 func (e *APIError) Error() string {
 	var texts []string
 	for _, m := range e.Messages {
-		texts = append(texts, m.Text)
+		texts = append(texts, m.String())
 	}
 	detail := strings.Join(texts, "; ")
 	if detail == "" {
@@ -84,7 +94,11 @@ func messagesOf(body *wireBody, severity string) []Message {
 		for i, a := range m.Args {
 			args[i] = a.Value
 		}
-		out = append(out, Message{Severity: m.Severity, Text: formatMessage(m.Text, args)})
+		msg := Message{Severity: m.Severity, Text: formatMessage(m.Text, args)}
+		if m.Attribute != nil {
+			msg.Attribute = m.Attribute.Name
+		}
+		out = append(out, msg)
 	}
 	return out
 }

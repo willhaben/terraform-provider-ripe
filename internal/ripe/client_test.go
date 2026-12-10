@@ -615,3 +615,28 @@ func TestErrorAnswerDecodesMessages(t *testing.T) {
 		t.Errorf("messages = %+v", apiErr.Messages)
 	}
 }
+
+func TestErrorMessageNamesAttribute(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[
+{"severity":"Error","text":"Syntax error in %s","args":[{"value":"x y"}],"attribute":{"name":"remarks","value":"x y"}},
+{"severity":"Error","text":"No attribute here"}]}}`)
+	}, withKey)
+	_, err := c.Create(t.Context(), Object{Type: "aut-num"})
+	apiErr, ok := errors.AsType[*APIError](err)
+	if !ok {
+		t.Fatalf("error = %v", err)
+	}
+	if got := apiErr.Messages[0].Attribute; got != "remarks" {
+		t.Errorf("attribute = %q, want remarks", got)
+	}
+	for _, want := range []string{"remarks: Syntax error in x y", "; No attribute here"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err.Error(), want)
+		}
+	}
+	if strings.Contains(err.Error(), "remarks: No attribute") {
+		t.Errorf("error %q names an attribute for a message without one", err.Error())
+	}
+}

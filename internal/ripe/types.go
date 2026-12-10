@@ -56,7 +56,11 @@ type wireAttr struct {
 type wireMessage struct {
 	Severity string `json:"severity"`
 	Text     string `json:"text"`
-	Args     []struct {
+	// Attribute names the attribute that the message is about.
+	Attribute *struct {
+		Name string `json:"name"`
+	} `json:"attribute"`
+	Args []struct {
 		Value string `json:"value"`
 	} `json:"args"`
 }

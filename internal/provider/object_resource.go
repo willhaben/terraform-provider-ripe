@@ -147,7 +147,7 @@ func ripeClient(data *providerData, diags interface{ AddError(string, string) })
 // addRipeWarnings shows each RIPE warning message as a Terraform warning. The client has already removed credentials from the texts.
 func addRipeWarnings(diags *diag.Diagnostics, warnings []ripe.Message) {
 	for _, w := range warnings {
-		diags.AddWarning("RIPE Database warning", w.Text)
+		diags.AddWarning("RIPE Database warning", w.String())
 	}
 }
 

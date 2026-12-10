@@ -6,6 +6,10 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ## [Unreleased]
 
+### Added
+
+- A guide that explains how to bring existing RIPE Database objects and ROAs under Terraform control with `import` blocks. It has the import ID of each resource, a script that lists the objects of a maintainer, and a section about tests for your own modules.
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

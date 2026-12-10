@@ -95,6 +95,8 @@ The `id` of a resource is the primary key as the RIPE API returns it. A `ripe_ro
 
 For `ripe_person`, `ripe_role` and `ripe_organisation`, do not set the key attribute. Then the provider asks the server to make the key, and `id` holds it. A configuration with `AUTO-1` plans a replace after an import.
 
+To bring objects that already exist under Terraform control, read the [import guide](guides/import).
+
 ## RPKI ROAs
 
 The resource `ripe_roa` manages Route Origin Authorisations (ROAs) through the RIPE NCC RPKI Management API. This API is not the RIPE Database, and it uses its own key. Make the key in the LIR Portal. Set `rpki_api_key` or the environment variable `RIPE_RPKI_API_KEY`. Every `ripe_roa` call needs the key, also plan and refresh, because the API does not show ROAs without it.

@@ -1,7 +1,7 @@
 variable "mntner_auth" {
   type      = string
   ephemeral = true
-  # Set it to a line such as "MD5-PW $1$..." from the environment or from a secret store.
+  # Set it to a line that must stay out of the state, such as "SSO person@example.net", from the environment or from a secret store.
 }
 
 resource "ripe_mntner" "example" {

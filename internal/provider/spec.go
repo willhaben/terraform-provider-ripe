@@ -81,7 +81,7 @@ func (s ObjectSpec) buildSchema() schema.Schema {
 		attrs[a.TfName] = attrSchema(a)
 		if a.WriteOnly {
 			attrs[a.TfName+writeOnlySuffix] = schema.ListAttribute{
-				Description: fmt.Sprintf("Write-only values of the RIPE attribute `%s`, for example `MD5-PW <hash>`. Terraform does not store them in the plan or the state. The provider sends them after the values of `%s`. Set `%s` to a new number when you change these values. This attribute needs Terraform 1.11 or later.", a.RipeName, a.TfName, a.TfName+writeOnlyVersionTail),
+				Description: fmt.Sprintf("Write-only values of the RIPE attribute `%s`, for example `SSO <email>`. Terraform does not store them in the plan or the state. The provider sends them after the values of `%s`. Set `%s` to a new number when you change these values. This attribute needs Terraform 1.11 or later.", a.RipeName, a.TfName, a.TfName+writeOnlyVersionTail),
 				ElementType: types.StringType,
 				Optional:    true,
 				Sensitive:   true,

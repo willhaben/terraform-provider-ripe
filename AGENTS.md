@@ -140,11 +140,13 @@ Path-escape `key`. Request and response body:
 
 The response object has `primary-key.attribute[]` and `attributes.attribute[]` with `name`, `value`, optional `comment`, optional `link`. Errors come in `errormessages.errormessage[]` with `severity`, `text` and `args[].value`. The text has `%s` placeholders that the args fill. Return all `Error` severity messages as one Go error.
 
-Authentication has two methods. Both are optional. You can set both.
+Authentication uses an API key. `passwords` is deprecated, but the client still sends it when it is set.
 
 `api_key` is HTTP Basic auth. The `Authorization` value is `Basic <key>`. `<key>` is the Base64 string that RIPE shows when the key is made. See https://docs.db.ripe.net/Appendices/Appendix-K--API-Keys.
 
-`passwords` is a list of maintainer passwords. Send each one as a `password=` query parameter. This is the older method. The mntner object has an `auth: MD5-PW <hash>` line, and the plain password proves that you hold it. It needs no RIPE NCC Access account. So it is the easy way to run acceptance tests against the TEST database. Never log the passwords. Redact the query in errors.
+`api_key` needs an `auth: SSO <email>` line in the maintainer for the RIPE NCC Access account of the key.
+
+`passwords` is a list of maintainer passwords. Send each one as a `password=` query parameter. RIPE Database release 1.121 (production on 2026-03-04) removed password authentication for `mntner` and `irt` objects, and the TEST database answers 401 "MD5 hashed password authentication is deprecated". So `passwords` is deprecated: the schema has a `DeprecationMessage`, and a later minor version removes it. Do not use it in docs, examples or acceptance tests. Never log the passwords. Redact the query in errors.
 
 Retry on 429 and 5xx with backoff, max 3 tries. Set a `User-Agent` of `terraform-provider-ripe/<version>`.
 
@@ -155,7 +157,7 @@ provider "ripe" {
   endpoint  = "https://rest-test.db.ripe.net"  # env RIPE_ENDPOINT, default production
   default_source = "TEST"                      # env RIPE_SOURCE, default RIPE
   api_key   = "..."                            # env RIPE_API_KEY, sensitive
-  passwords = ["..."]                          # env RIPE_PASSWORDS (comma separated), sensitive
+  passwords = ["..."]                          # env RIPE_PASSWORDS (comma separated), sensitive, deprecated
 
   rpki_endpoint = "https://my.ripe.net/api/rpki" # env RIPE_RPKI_ENDPOINT, default production
   rpki_api_key  = "..."                          # env RIPE_RPKI_API_KEY, sensitive
@@ -192,13 +194,13 @@ Do not cache credentials between `Configure` calls. Terraform configures the pro
 
 ### Write-only attributes
 
-The `auth` attribute of `mntner` and `irt` can hold secrets. An `MD5-PW <hash>` line has a password hash. Such a value must not go into state. Terraform 1.11 and later support write-only attributes. Terraform sends them to the provider during apply, but never stores them in plan or state. They accept ephemeral values.
+The `auth` attribute of `mntner` and `irt` can hold values that the user does not want in state, for example an `SSO <email>` line with a personal e-mail address. Terraform 1.11 and later support write-only attributes. Terraform sends them to the provider during apply, but never stores them in plan or state. They accept ephemeral values.
 
 The design is done in `overrides.go` and the generic resource.
 
 `auth` stays in the schema (coverage rule), but becomes Optional and Sensitive. Use it for lines that are not secret, such as `SSO <email>` or `PGPKEY-<id>`.
 
-Add `auth_wo`: list(string), Optional, WriteOnly. Use it for secret lines, such as `MD5-PW $1$...`.
+Add `auth_wo`: list(string), Optional, WriteOnly. Use it for lines that must stay out of state.
 
 Add `auth_wo_version`: number, Optional. Terraform cannot see a change in a write-only value. So the user changes this number to start an update. A change in it is an in-place update, not a replace.
 
@@ -206,7 +208,7 @@ Validation: the template says `auth` is MANDATORY. So the user must set at least
 
 On create and update, send `auth` lines first, then `auth_wo` lines. Read `auth_wo` from `req.Config`, not from the plan or state. It is only there. RIPE replaces the whole object on PUT. So every update must send `auth_wo` again, or RIPE removes those lines. The value is in the configuration at each apply. So this works without storing it.
 
-On read, the API filters `auth` values (for example `MD5-PW # Filtered`). Keep `auth` from state. Do not compare it. Never write a filtered value to state. `auth_wo` is always null in state.
+On read, the API filters `auth` values (for example `SSO # Filtered`). Keep `auth` from state. Do not compare it. Never write a filtered value to state. `auth_wo` is always null in state.
 
 On import, `auth` is not known. Set it to null. Add a warning that tells the user to set `auth` or `auth_wo` in the configuration.
 
@@ -268,25 +270,25 @@ T9 decisions: The confirmed API facts are in "RPKI ROAs"; they match the design,
 
 ### T5 acceptance tests (done, sonnet, deps: T4)
 
-Use `terraform-plugin-testing`. Tests run only with `TF_ACC=1`, against the TEST database (`RIPE_ENDPOINT=https://rest-test.db.ripe.net`, `RIPE_SOURCE=TEST`, `RIPE_PASSWORDS`, `RIPE_TEST_MNTNER`). First test: create a `ripe_mntner` and `ripe_person`, then `ripe_aut_num`, `ripe_as_set`, `ripe_route`, `ripe_route6`. Give each an import step and an update step. Add the ephemeral-credentials test from "Ephemeral credentials". Do not run the tests. The user runs `make testacc` with their credentials. Report the commands.
+Use `terraform-plugin-testing`. Tests run only with `TF_ACC=1`, against the TEST database (`RIPE_ENDPOINT=https://rest-test.db.ripe.net`, `RIPE_SOURCE=TEST`, `RIPE_API_KEY`, `RIPE_TEST_MNTNER`). First test: create a `ripe_mntner` and `ripe_person`, then `ripe_aut_num`, `ripe_as_set`, `ripe_route`, `ripe_route6`. Give each an import step and an update step. Add the ephemeral-credentials test from "Ephemeral credentials". Do not run the tests. The user runs `make testacc` with their credentials. Report the commands.
 
 T5 decisions: The tests are in `internal/provider/object_resource_acc_test.go` (tests) and `internal/provider/acceptance_acc_test.go` (helpers). They use `resource.Test`, so they skip unless `TF_ACC=1`. `accPreCheck` fails the test when `RIPE_ENDPOINT` is not `https://rest-test.db.ripe.net` or `RIPE_SOURCE` is not `TEST`, so the tests can never write to production. The test configurations have no `endpoint` of their own, except the ephemeral test, which sets the TEST values in its `provider` block. `CheckDestroy` uses read-only GETs to the TEST database. The tests are `TestAccMntner`, `TestAccMntnerFilteredAuth`, `TestAccPerson`, `TestAccAsSet`, `TestAccAutNum`, `TestAccRoute`, `TestAccRoute6`, `TestAccMntnerAuthWriteOnlyEphemeral` and `TestAccProviderEphemeralCredentials`. Each has a create step, an update step and an import step with `ImportStateVerify`, except the two that test one behaviour only. They check the three behaviours that the fake server only assumed: the end-of-line comment split (`TestAccPerson`, `remarks` with `# comment`), `AUTO-1` keys (`TestAccPerson`), and filtered `auth` values (`TestAccMntnerFilteredAuth`, with an empty plan after the refresh). The import steps ignore `auth` and `auth_wo_version` of a maintainer, because RIPE never returns auth lines and a write-only value is never in the state. Each test makes its own maintainer with a random name (`TFACC-<random>-MNT`), then a person and the other objects, which all reference the maintainer. So Terraform destroys the objects in dependency order. The ephemeral source is a small test-only provider, `ripetest`, with the ephemeral resource `ripetest_secret` that reads an environment variable. The `echoprovider` of `terraform-plugin-testing` is only a sink for ephemeral values, so it cannot make one. The tests that use write-only attributes need Terraform 1.11 or later and skip on an older version.
 
-The TEST database facts, from https://docs.db.ripe.net (Appendix J and "TEST Database"): the database is deleted and reset every day at midnight UTC, so the tests make all objects and keep none. A user can authenticate as any maintainer with a RIPE NCC Access account, but a password works only for a maintainer with an `MD5-PW` line. A new maintainer that has itself in `mnt-by` authorises itself with its own password. The root AS block and the large address blocks have the maintainer `TEST-DBM-MNT`, so `aut-num`, `route` and `route6` objects need the credentials of the parent space.
+The TEST database facts, from https://docs.db.ripe.net (Appendix J and "TEST Database"): the database is deleted and reset every day at midnight UTC, so the tests make all objects and keep none. A user can authenticate as any maintainer with a RIPE NCC Access account. Passwords do not work since release 1.121. A new maintainer that has itself in `mnt-by` and an `SSO` line for the account of the API key authorises itself with the key. The root AS block and the large address blocks have the maintainer `TEST-DBM-MNT`, so `aut-num`, `route` and `route6` objects need the credentials of the parent space.
 
-What the user must prepare. Make a password and its hash, for example `openssl passwd -1 'choose-a-password'`. Find the nic-hdl of one person or role that exists in the TEST database, for example with `whois -h whois-test.ripe.net JS1-TEST`; it is the `admin_c` of the test maintainers. A read-only GET on 2026-12-10 showed that `JS1-TEST` and `TEST-DBM-MNT` exist. Then export these variables:
+What the user must prepare. Make an API key for the TEST database in the RIPE NCC Access account (see Appendix K). The tests put the line `SSO <email>` of this account in each test maintainer. Find the nic-hdl of one person or role that exists in the TEST database, for example with `whois -h whois-test.ripe.net JS1-TEST`; it is the `admin_c` of the test maintainers. A read-only GET on 2026-12-10 showed that `JS1-TEST` and `TEST-DBM-MNT` exist. Then export these variables:
 
 ```
 export RIPE_ENDPOINT=https://rest-test.db.ripe.net
 export RIPE_SOURCE=TEST
-export RIPE_PASSWORDS='choose-a-password'
-export RIPE_TEST_PASSWORD_HASH='$1$...'
+export RIPE_API_KEY='<Base64 key>'
+export RIPE_TEST_AUTH='SSO <email of the account>'
 export RIPE_TEST_CONTACT=JS1-TEST
 ```
 
-These run the maintainer, person, as-set and ephemeral tests: `make testacc`, or `TF_ACC=1 go test ./internal/provider -run 'TestAcc' -v -timeout 30m`. The `aut-num`, `route` and `route6` tests skip unless `RIPE_TEST_RESOURCE_AUTH=1`. Set it only when the credentials authorise the parent objects: add a password for `TEST-DBM-MNT` (or the maintainer of your AS block) to `RIPE_PASSWORDS` (comma separated), or set `RIPE_API_KEY` for an account that belongs to it. The route tests also need `RIPE_TEST_PREFIX4` and `RIPE_TEST_PREFIX6`, a prefix that you can authorise in the TEST database (the example in Appendix J makes an inetnum and a route in it). The aut-num tests use a random private AS number from 4200000000 to 4294967294. If `RIPE_API_KEY` is set, the ephemeral credentials test also passes it as an ephemeral value. The variable `RIPE_TEST_MNTNER` from the plan is not used, because the database reset removes a fixed maintainer every day.
+These run the maintainer, person, as-set and ephemeral tests: `make testacc`, or `TF_ACC=1 go test ./internal/provider -run 'TestAcc' -v -timeout 30m`. The `aut-num`, `route` and `route6` tests skip unless `RIPE_TEST_RESOURCE_AUTH=1`. Set it only when the API key authorises the parent objects, for example when its account is in an `SSO` line of the maintainer of your AS block. The route tests also need `RIPE_TEST_PREFIX4` and `RIPE_TEST_PREFIX6`, a prefix that you can authorise in the TEST database (the example in Appendix J makes an inetnum and a route in it). The aut-num tests use a random private AS number from 4200000000 to 4294967294. The ephemeral credentials test passes `RIPE_API_KEY` as an ephemeral value. The write-only tests send `RIPE_TEST_AUTH` in `auth_wo` and check that it never reaches the state. The variable `RIPE_TEST_MNTNER` from the plan is not used, because the database reset removes a fixed maintainer every day.
 
-Uncertain, because nobody ran the tests against RIPE yet. First, whether the TEST database accepts a new maintainer whose `admin_c` is the existing contact and whose password is only in an `auth_wo` line. Second, which prefixes and AS numbers the user can authorise. Third, whether `ImportStateVerify` finds a difference in an attribute that RIPE rewrites, such as the case of an e-mail address or the spacing of a comment. If so, add the attribute to `ImportStateVerifyIgnore` with a one-line reason. Fourth, whether RIPE accepts `AS64500` as a member of an `as-set` when no such aut-num exists.
+Uncertain, because nobody ran the tests against RIPE yet. First, whether the TEST database accepts a new maintainer whose `admin_c` is the existing contact and whose `SSO` line is only in an `auth_wo` line, and whether an API key works on the TEST database at all. Appendix K does not say. Second, which prefixes and AS numbers the user can authorise. Third, whether `ImportStateVerify` finds a difference in an attribute that RIPE rewrites, such as the case of an e-mail address or the spacing of a comment. If so, add the attribute to `ImportStateVerifyIgnore` with a one-line reason. Fourth, whether RIPE accepts `AS64500` as a member of an `as-set` when no such aut-num exists.
 
 ### T6 docs and examples (done, sonnet, deps: T4)
 
@@ -346,4 +348,4 @@ T12 decisions: `typedDataSource` in `typed_data_source.go` is the one generic da
 
 Release signing key (T8): who owns the GPG key and the registry account for `willhaben`? This is deferred until publishing matters. Version tags exist already. `release.yml` runs only when the repository variable `RELEASES_ENABLED` is `true`, so a tag push does not publish a release before then. The tags `v0.1.0` and `v0.1.1` exist only in the user's local clone. Their commits have a `release.yml` without this guard, so a push of these tags starts two release runs that fail. The user pushes them later. Until then, the `CHANGELOG.md` compare links for `0.1.0`, `0.1.1` and `0.2.0` do not work. Do not delete or move these tags.
 
-Decided: the minimum Terraform version is 1.11 for write-only attributes. State it in the docs index. Older versions fail only when a write-only attribute is set. Keep both `api_key` and `passwords`. The license is MPL-2.0. There is no OpenTofu registry yet.
+Decided: the minimum Terraform version is 1.11 for write-only attributes. State it in the docs index. Older versions fail only when a write-only attribute is set. `passwords` is deprecated because RIPE removed password authentication; remove it in a later minor version. The license is MPL-2.0. There is no OpenTofu registry yet.

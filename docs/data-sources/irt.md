@@ -37,7 +37,7 @@ output "irt_id" {
 
 - `address` (List of String) The RIPE attribute `address`. The items have the order of the API.
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The items have the order of the API.
-- `auth` (List of String, Sensitive) The RIPE attribute `auth`. The items have the order of the API. The API filters these values, for example `MD5-PW # Filtered`. The data source returns them as the API shows them.
+- `auth` (List of String, Sensitive) The RIPE attribute `auth`. The items have the order of the API. The API filters these values, for example `SSO # Filtered`. The data source returns them as the API shows them.
 - `contact` (List of String) The RIPE attribute `contact`. The items have the order of the API.
 - `created` (String) The time when the server made the object.
 - `e_mail` (List of String) The RIPE attribute `e-mail`. The items have the order of the API.

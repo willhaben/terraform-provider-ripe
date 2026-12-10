@@ -96,7 +96,7 @@ func dataAttrDescription(a AttrSpec) string {
 		d += " The items have the order of the API."
 	}
 	if a.WriteOnly {
-		d += " The API filters these values, for example `MD5-PW # Filtered`. The data source returns them as the API shows them."
+		d += " The API filters these values, for example `SSO # Filtered`. The data source returns them as the API shows them."
 	}
 	return d
 }

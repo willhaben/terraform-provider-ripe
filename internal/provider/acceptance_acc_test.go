@@ -29,7 +29,7 @@ const (
 	accSource   = "TEST"
 
 	envTestContact      = "RIPE_TEST_CONTACT"
-	envTestPasswordHash = "RIPE_TEST_PASSWORD_HASH"
+	envTestAuth         = "RIPE_TEST_AUTH"
 	envTestResourceAuth = "RIPE_TEST_RESOURCE_AUTH"
 	envTestPrefix4      = "RIPE_TEST_PREFIX4"
 	envTestPrefix6      = "RIPE_TEST_PREFIX6"
@@ -52,7 +52,7 @@ func accPreCheck(t *testing.T) {
 	if got := os.Getenv(envSource); got != accSource {
 		t.Fatalf("%s must be %s for acceptance tests", envSource, accSource)
 	}
-	for _, name := range []string{envPasswords, envTestPasswordHash, envTestContact} {
+	for _, name := range []string{envAPIKey, envTestAuth, envTestContact} {
 		if os.Getenv(name) == "" {
 			t.Fatalf("acceptance tests need the environment variable %s", name)
 		}
@@ -64,7 +64,7 @@ func accResourcePreCheck(t *testing.T, extra ...string) {
 	t.Helper()
 	accPreCheck(t)
 	if os.Getenv(envTestResourceAuth) != "1" {
-		t.Skipf("set %s=1 when RIPE_PASSWORDS or RIPE_API_KEY authorise the parent AS block and address space", envTestResourceAuth)
+		t.Skipf("set %s=1 when RIPE_API_KEY authorises the parent AS block and address space", envTestResourceAuth)
 	}
 	for _, name := range extra {
 		if os.Getenv(name) == "" {
@@ -90,7 +90,7 @@ func newAccNames() accNames {
 	}
 }
 
-// accMntnerConfig makes a maintainer that authorises itself with the password hash from the environment.
+// accMntnerConfig makes a maintainer that authorises itself with the auth line from the environment, for example the SSO line of the API key account.
 func accMntnerConfig(n accNames) string {
 	return fmt.Sprintf(`
 resource "ripe_mntner" "test" {
@@ -98,10 +98,10 @@ resource "ripe_mntner" "test" {
   admin_c         = [%[2]q]
   upd_to          = ["tfacc@example.net"]
   mnt_by          = [%[1]q]
-  auth_wo         = ["MD5-PW %[3]s"]
+  auth_wo         = [%[3]q]
   auth_wo_version = 1
 }
-`, n.mntner, os.Getenv(envTestContact), os.Getenv(envTestPasswordHash))
+`, n.mntner, os.Getenv(envTestContact), os.Getenv(envTestAuth))
 }
 
 // accPersonConfig makes a person that the other objects use as contact.

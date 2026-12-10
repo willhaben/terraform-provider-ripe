@@ -24,20 +24,14 @@ variable "ripe_rpki_api_key" {
   sensitive = true
 }
 
-variable "ripe_password" {
-  type      = string
-  sensitive = true
-}
-
 # Every setting is optional. Each one has an environment variable as a fallback.
 provider "ripe" {
   # Use the TEST database while you try the provider.
   endpoint       = "https://rest-test.db.ripe.net"
   default_source = "TEST"
 
-  # An API key, a list of maintainer passwords, or both. Write calls need one of them.
-  api_key   = var.ripe_api_key
-  passwords = [var.ripe_password]
+  # Write calls need an API key. The maintainer of each object must have an SSO auth line for the account of the key.
+  api_key = var.ripe_api_key
 
   # Only ripe_roa uses these settings. Use the RPKI pilot while you try the provider.
   rpki_endpoint = "https://localcert.ripe.net/api/rpki"
@@ -47,11 +41,11 @@ provider "ripe" {
 
 ## Authentication
 
-The provider supports two methods. You can use one of them or both. Plan, validate and read calls of public objects need no credentials. A create, update or delete call fails with an error when you set neither method.
+Use an API key. Plan, validate and read calls of public objects need no credentials. A create, update or delete call fails with an error when you set no API key.
 
-The first method is an API key. Set `api_key` or the environment variable `RIPE_API_KEY`. The value is the Base64 string that RIPE shows when you make the key. The provider sends it with HTTP Basic authentication.
+The first method is an API key. Set `api_key` or the environment variable `RIPE_API_KEY`. The value is the Base64 string that RIPE shows when you make the key. The provider sends it with HTTP Basic authentication. The maintainer of each object must have an `auth` line `SSO <email>` for the RIPE NCC Access account of the key.
 
-The second method is a list of maintainer passwords. Set `passwords` or the environment variable `RIPE_PASSWORDS`. The variable holds a comma-separated list. The provider sends each password with every request. A password needs no RIPE NCC Access account, so it is the easy way to use the TEST database.
+The setting `passwords` and the environment variable `RIPE_PASSWORDS` are deprecated. The RIPE Database does not accept maintainer passwords since release 1.121. A later version of the provider removes the setting.
 
 A value in the configuration wins over the environment variable. The environment variable wins over the default.
 
@@ -61,7 +55,7 @@ Use the RIPE TEST database to try the provider. Set `endpoint` to `https://rest-
 
 ## Ephemeral credentials
 
-You can pass `api_key` and `passwords` as ephemeral values. This needs Terraform 1.10 or later. Terraform does not write ephemeral values to the plan or the state. The provider reads the values again in each phase and keeps none of them.
+You can pass `api_key` and `rpki_api_key` as ephemeral values. This needs Terraform 1.10 or later. Terraform does not write ephemeral values to the plan or the state. The provider reads the values again in each phase and keeps none of them.
 
 ```terraform
 ephemeral "vault_kv_secret_v2" "ripe" {
@@ -70,8 +64,7 @@ ephemeral "vault_kv_secret_v2" "ripe" {
 }
 
 provider "ripe" {
-  api_key   = ephemeral.vault_kv_secret_v2.ripe.data["api_key"]
-  passwords = [ephemeral.vault_kv_secret_v2.ripe.data["password"]]
+  api_key = ephemeral.vault_kv_secret_v2.ripe.data["api_key"]
 }
 ```
 
@@ -79,9 +72,9 @@ An unknown credential does not cause an error at plan time. A call that needs th
 
 ## Write-only attributes
 
-The `auth` attribute of `ripe_mntner` and `ripe_irt` can hold a password hash, for example `MD5-PW $1$...`. A hash must not go into the state. Put secret lines in `auth_wo`, a write-only attribute. Terraform sends it to the provider during apply and never stores it. Write-only attributes need Terraform 1.11 or later. Older versions fail only when you set a write-only attribute.
+The `auth` attribute of `ripe_mntner` and `ripe_irt` can hold lines that you do not want in the state, for example `SSO <email>` with a personal e-mail address. Put these lines in `auth_wo`, a write-only attribute. Terraform sends it to the provider during apply and never stores it. Write-only attributes need Terraform 1.11 or later. Older versions fail only when you set a write-only attribute.
 
-Terraform cannot see a change in a write-only value. Change the number in `auth_wo_version` to update the object after you change `auth_wo`. Use `auth` for lines that are not secret, for example `SSO <email>`. Set at least one of `auth` and `auth_wo`. The server hides `auth` values on read, so the provider keeps `auth` from the state and does not compare it.
+Terraform cannot see a change in a write-only value. Change the number in `auth_wo_version` to update the object after you change `auth_wo`. Use `auth` for lines that are not secret, for example `SSO noc@example.net` or `PGPKEY-<id>`. Set at least one of `auth` and `auth_wo`. The server hides `auth` values on read, so the provider keeps `auth` from the state and does not compare it.
 
 ## Sources
 
@@ -110,9 +103,9 @@ A ROA cannot change in place. A change of `asn`, `prefix` or `max_length` delete
 
 ### Optional
 
-- `api_key` (String, Sensitive) RIPE API key for HTTP Basic authentication. It is the Base64 string that RIPE shows when it makes the key. Defaults to the environment variable RIPE_API_KEY. Write calls need an API key or a password.
+- `api_key` (String, Sensitive) RIPE API key for HTTP Basic authentication. It is the Base64 string that RIPE shows when it makes the key. Defaults to the environment variable RIPE_API_KEY. Write calls need an API key.
 - `default_source` (String) Default source of the objects, for example RIPE or TEST. A resource can set its own source. Defaults to the environment variable RIPE_SOURCE, then to RIPE.
 - `endpoint` (String) Base URL of the RIPE Database REST API. It must be an https URL. Use https://rest-test.db.ripe.net for the TEST database. Defaults to the environment variable RIPE_ENDPOINT, then to https://rest.db.ripe.net.
-- `passwords` (List of String, Sensitive) Maintainer passwords. The provider sends each password with every request. Defaults to the environment variable RIPE_PASSWORDS, a comma-separated list. Write calls need an API key or a password.
+- `passwords` (List of String, Sensitive, Deprecated) Deprecated. Maintainer passwords. The provider sends each password with every request. Defaults to the environment variable RIPE_PASSWORDS, a comma-separated list. The RIPE Database does not accept passwords since release 1.121. Use api_key.
 - `rpki_api_key` (String, Sensitive) API key for the RPKI Management API. An LIR administrator makes it in the LIR Portal. Defaults to the environment variable RIPE_RPKI_API_KEY. The ripe_roa resource needs it for each call.
 - `rpki_endpoint` (String) Base URL of the RIPE NCC RPKI Management API. It must be an https URL. Use https://localcert.ripe.net/api/rpki for the pilot environment. Defaults to the environment variable RIPE_RPKI_ENDPOINT, then to https://my.ripe.net/api/rpki.

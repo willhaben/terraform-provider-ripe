@@ -16,7 +16,7 @@ Manages an `irt` object. It describes an incident response team that handles sec
 variable "irt_auth" {
   type      = string
   ephemeral = true
-  # Set it to a line such as "MD5-PW $1$..." from the environment or from a secret store.
+  # Set it to a line that must stay out of the state, such as "SSO person@example.net", from the environment or from a secret store.
 }
 
 resource "ripe_irt" "example" {
@@ -49,7 +49,7 @@ resource "ripe_irt" "example" {
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
 - `auth` (List of String, Sensitive) The RIPE attribute `auth`. The provider keeps the order of the items. Use it for values that are not secret, for example `SSO <email>` or `PGPKEY-<id>`. Put secret values in `auth_wo`. Set at least one of the two. The provider does not read this value from the server, because the server filters it.
-- `auth_wo` (List of String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only values of the RIPE attribute `auth`, for example `MD5-PW <hash>`. Terraform does not store them in the plan or the state. The provider sends them after the values of `auth`. Set `auth_wo_version` to a new number when you change these values. This attribute needs Terraform 1.11 or later.
+- `auth_wo` (List of String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only values of the RIPE attribute `auth`, for example `SSO <email>`. Terraform does not store them in the plan or the state. The provider sends them after the values of `auth`. Set `auth_wo_version` to a new number when you change these values. This attribute needs Terraform 1.11 or later.
 - `auth_wo_version` (Number) Change this number to send the values of `auth_wo` to the server again. A change causes an in-place update.
 - `contact` (List of String) The RIPE attribute `contact`. The provider keeps the order of the items.
 - `encryption` (List of String) The RIPE attribute `encryption`. The provider keeps the order of the items.

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-plugin"
 	"github.com/hashicorp/terraform-exec/tfexec"
 	tfjson "github.com/hashicorp/terraform-json"
@@ -30,7 +31,12 @@ func serveProvider(t *testing.T, f *fakeRIPE) tfexec.ReattachInfo {
 	go func() {
 		_ = tf6server.Serve(guideProviderAddr, func() tfprotov6.ProviderServer {
 			return providerserver.NewProtocol6(p)()
-		}, tf6server.WithDebug(ctx, configCh, closeCh))
+		},
+			tf6server.WithDebug(ctx, configCh, closeCh),
+			// The sink follows TF_LOG like terraform-plugin-testing, so a test run prints no trace logs by default.
+			tf6server.WithLoggingSink(t),
+			tf6server.WithGoPluginLogger(hclog.NewNullLogger()),
+		)
 	}()
 	select {
 	case rc := <-configCh:

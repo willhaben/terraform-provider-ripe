@@ -38,7 +38,7 @@ func TestAccMntner(t *testing.T) {
 					resource.TestCheckResourceAttr(name, "remarks.0", "one"),
 					resource.TestCheckNoResourceAttr(name, "auth_wo.#"),
 					resource.TestCheckResourceAttrSet(name, "created"),
-					checkNoSecret(envTestPasswordHash),
+					checkNoSecret(envAPIKey, envTestAuth),
 				),
 			},
 			{
@@ -48,7 +48,7 @@ func TestAccMntner(t *testing.T) {
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "remarks.0", "two"),
-					checkNoSecret(envTestPasswordHash),
+					checkNoSecret(envAPIKey, envTestAuth),
 				),
 			},
 			{
@@ -72,13 +72,13 @@ resource "ripe_mntner" "test" {
   admin_c = [%[2]q]
   upd_to  = ["tfacc@example.net"]
   mnt_by  = [%[1]q]
-  auth    = ["MD5-PW %[3]s"]
+  auth    = [%[3]q]
   remarks = [%[4]q]
 }
-`, n.mntner, os.Getenv(envTestContact), os.Getenv(envTestPasswordHash), remark)
+`, n.mntner, os.Getenv(envTestContact), os.Getenv(envTestAuth), remark)
 	}
 	const name = "ripe_mntner.test"
-	hashLine := "MD5-PW " + os.Getenv(envTestPasswordHash)
+	authLine := os.Getenv(envTestAuth)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { accPreCheck(t) },
 		ProtoV6ProviderFactories: accFactories(),
@@ -89,7 +89,7 @@ resource "ripe_mntner" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					checkStateHasNo("Filtered"),
 					resource.TestCheckResourceAttrWith(name, "auth.0", func(got string) error {
-						if got != hashLine {
+						if got != authLine {
 							return fmt.Errorf("auth.0 differs from the configured value")
 						}
 						return nil
@@ -321,7 +321,7 @@ func TestAccMntnerAuthWriteOnlyEphemeral(t *testing.T) {
 	n := newAccNames()
 	config := func(version int, remark string) string {
 		return fmt.Sprintf(`
-ephemeral "ripetest_secret" "hash" {
+ephemeral "ripetest_secret" "auth" {
   env = %[5]q
 }
 
@@ -331,10 +331,10 @@ resource "ripe_mntner" "test" {
   upd_to          = ["tfacc@example.net"]
   mnt_by          = [%[1]q]
   remarks         = [%[4]q]
-  auth_wo         = ["MD5-PW ${ephemeral.ripetest_secret.hash.value}"]
+  auth_wo         = [ephemeral.ripetest_secret.auth.value]
   auth_wo_version = %[3]d
 }
-`, n.mntner, os.Getenv(envTestContact), version, remark, envTestPasswordHash)
+`, n.mntner, os.Getenv(envTestContact), version, remark, envTestAuth)
 	}
 	const name = "ripe_mntner.test"
 	resource.Test(t, resource.TestCase{
@@ -348,7 +348,7 @@ resource "ripe_mntner" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "id", n.mntner),
 					resource.TestCheckNoResourceAttr(name, "auth_wo.#"),
-					checkNoSecret(envTestPasswordHash),
+					checkNoSecret(envAPIKey, envTestAuth),
 				),
 			},
 			{
@@ -359,11 +359,11 @@ resource "ripe_mntner" "test" {
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "remarks.0", "two"),
-					checkNoSecret(envTestPasswordHash),
+					checkNoSecret(envAPIKey, envTestAuth),
 				),
 			},
 			{
-				// A third update with the same password shows that the second one kept the auth line.
+				// A third update with the same configuration shows that the second one kept the auth line.
 				Config: config(2, "three"),
 				Check:  resource.TestCheckResourceAttr(name, "remarks.0", "three"),
 			},
@@ -371,28 +371,21 @@ resource "ripe_mntner" "test" {
 	})
 }
 
-// TestAccProviderEphemeralCredentials passes the maintainer passwords, and the API key when there is one, as ephemeral values.
+// TestAccProviderEphemeralCredentials passes the API key as an ephemeral value.
 func TestAccProviderEphemeralCredentials(t *testing.T) {
 	n := newAccNames()
-	apiKeyBlock, apiKeySetting := "", ""
-	if os.Getenv(envAPIKey) != "" {
-		apiKeyBlock = fmt.Sprintf("ephemeral \"ripetest_secret\" \"api_key\" {\n  env = %q\n}\n", envAPIKey)
-		apiKeySetting = "api_key        = ephemeral.ripetest_secret.api_key.value"
-	}
 	config := func(remark string) string {
 		return fmt.Sprintf(`
-ephemeral "ripetest_secret" "passwords" {
+ephemeral "ripetest_secret" "api_key" {
   env = %[1]q
 }
 
-%[2]s
 provider "ripe" {
-  endpoint       = %[3]q
-  default_source = %[4]q
-  passwords      = split(",", ephemeral.ripetest_secret.passwords.value)
-  %[5]s
+  endpoint       = %[2]q
+  default_source = %[3]q
+  api_key        = ephemeral.ripetest_secret.api_key.value
 }
-`, envPasswords, apiKeyBlock, accEndpoint, accSource, apiKeySetting) + accMntnerConfig(n) + fmt.Sprintf(`
+`, envAPIKey, accEndpoint, accSource) + accMntnerConfig(n) + fmt.Sprintf(`
 resource "ripe_person" "test" {
   person  = "Terraform Acceptance Test"
   e_mail  = ["tfacc@example.net"]
@@ -411,7 +404,7 @@ resource "ripe_person" "test" {
 				Config: config("one"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestMatchResourceAttr("ripe_person.test", "id", accHandle),
-					checkNoSecret(envPasswords, envAPIKey, envTestPasswordHash),
+					checkNoSecret(envAPIKey, envTestAuth),
 				),
 			},
 			{
@@ -419,7 +412,7 @@ resource "ripe_person" "test" {
 				Config: config("two"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("ripe_person.test", "remarks.0", "two"),
-					checkNoSecret(envPasswords, envAPIKey, envTestPasswordHash),
+					checkNoSecret(envAPIKey, envTestAuth),
 				),
 			},
 		},

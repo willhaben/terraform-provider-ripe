@@ -80,13 +80,14 @@ func (p *ripeProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp 
 			"api_key": schema.StringAttribute{
 				Optional:    true,
 				Sensitive:   true,
-				Description: "RIPE API key for HTTP Basic authentication. It is the Base64 string that RIPE shows when it makes the key. Defaults to the environment variable RIPE_API_KEY. Write calls need an API key or a password.",
+				Description: "RIPE API key for HTTP Basic authentication. It is the Base64 string that RIPE shows when it makes the key. Defaults to the environment variable RIPE_API_KEY. Write calls need an API key.",
 			},
 			"passwords": schema.ListAttribute{
-				Optional:    true,
-				Sensitive:   true,
-				ElementType: types.StringType,
-				Description: "Maintainer passwords. The provider sends each password with every request. Defaults to the environment variable RIPE_PASSWORDS, a comma-separated list. Write calls need an API key or a password.",
+				Optional:           true,
+				Sensitive:          true,
+				ElementType:        types.StringType,
+				Description:        "Deprecated. Maintainer passwords. The provider sends each password with every request. Defaults to the environment variable RIPE_PASSWORDS, a comma-separated list. The RIPE Database does not accept passwords since release 1.121. Use api_key.",
+				DeprecationMessage: "The RIPE Database does not accept maintainer passwords since release 1.121. Use api_key. A later version removes this setting.",
 			},
 			"rpki_endpoint": schema.StringAttribute{
 				Optional:    true,
@@ -123,7 +124,7 @@ func validateEndpoint(raw string) error {
 	case u.Scheme != "https":
 		return errors.New("the endpoint must use https, because the provider sends credentials with each request")
 	case u.User != nil:
-		return errors.New("the endpoint must not contain a user name or a password. Use api_key or passwords")
+		return errors.New("the endpoint must not contain a user name or a password. Use api_key")
 	case u.RawQuery != "" || u.Fragment != "":
 		return errors.New("the endpoint must not contain a query or a fragment")
 	}

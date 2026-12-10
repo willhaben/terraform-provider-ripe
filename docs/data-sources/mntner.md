@@ -36,7 +36,7 @@ output "mntner_id" {
 ### Read-Only
 
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The items have the order of the API.
-- `auth` (List of String, Sensitive) The RIPE attribute `auth`. The items have the order of the API. The API filters these values, for example `MD5-PW # Filtered`. The data source returns them as the API shows them.
+- `auth` (List of String, Sensitive) The RIPE attribute `auth`. The items have the order of the API. The API filters these values, for example `SSO # Filtered`. The data source returns them as the API shows them.
 - `created` (String) The time when the server made the object.
 - `descr` (List of String) The RIPE attribute `descr`. The items have the order of the API.
 - `id` (String) The primary key of the object as the server returns it, for example `AS64500`, or `192.0.2.0/24AS64500` for a route.

@@ -43,7 +43,7 @@ output "domain_id" {
 - `last_modified` (String) The time of the last change to the object.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The items have the order of the API.
 - `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
-- `nserver` (List of String) The RIPE attribute `nserver`. The items have the order of the API. RIPE tests the name server live.
+- `nserver` (List of String) The RIPE attribute `nserver`. The items have the order of the API.
 - `org` (List of String) The RIPE attribute `org`. The items have the order of the API.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The items have the order of the API.

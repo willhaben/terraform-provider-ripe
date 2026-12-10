@@ -35,7 +35,7 @@ resource "ripe_inetnum" "example" {
 
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The provider keeps the order of the items.
 - `country` (List of String) The RIPE attribute `country`. The provider keeps the order of the items.
-- `inetnum` (String) The RIPE attribute `inetnum`. This attribute is part of the primary key. A change replaces the object. Write the key as RIPE stores it, for example `192.0.2.0 - 192.0.2.255`. A prefix in the configuration plans a replace after an import.
+- `inetnum` (String) The RIPE attribute `inetnum`. This attribute is part of the primary key. A change replaces the object. RIPE stores the key as a range, for example `192.0.2.0 - 192.0.2.255`. Write the key in this form. A prefix in the configuration plans a replace after an import.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The provider keeps the order of the items.
 - `netname` (String) The RIPE attribute `netname`.
 - `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.

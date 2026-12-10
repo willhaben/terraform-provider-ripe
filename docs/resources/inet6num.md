@@ -35,7 +35,7 @@ resource "ripe_inet6num" "example" {
 
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The provider keeps the order of the items.
 - `country` (List of String) The RIPE attribute `country`. The provider keeps the order of the items.
-- `inet6num` (String) The RIPE attribute `inet6num`. This attribute is part of the primary key. A change replaces the object. Write the key in canonical form, as RIPE stores it. Another form plans a replace after an import.
+- `inet6num` (String) The RIPE attribute `inet6num`. This attribute is part of the primary key. A change replaces the object. RIPE stores the key in canonical form. Write the key in this form. Another form plans a replace after an import.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The provider keeps the order of the items.
 - `netname` (String) The RIPE attribute `netname`.
 - `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value. RIPE does not allow a change of the status, so a change replaces the object. RIPE blocks the delete when more specific objects or other references exist, and then the replace fails. Set `lifecycle { prevent_destroy = true }` to stop an unplanned replace.

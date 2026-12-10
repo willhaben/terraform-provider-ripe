@@ -154,3 +154,19 @@ func TestSpecDescriptions(t *testing.T) {
 		}
 	}
 }
+
+// Write-side notes, for example "a change replaces the object", belong to the resource only.
+func TestDataSourceDescriptionsHaveNoResourceNotes(t *testing.T) {
+	for _, spec := range objectSpecs() {
+		for _, a := range spec.Attrs {
+			if a.ResourceNote != "" && strings.Contains(dataAttrDescription(a), a.ResourceNote) {
+				t.Errorf("%s.%s data source description has the resource note", spec.RipeType, a.RipeName)
+			}
+			if spec.RipeType == "inet6num" && (a.RipeName == "status" || a.RipeName == "assignment-size") {
+				if d := dataAttrDescription(a); strings.Contains(d, "replace") {
+					t.Errorf("inet6num.%s data source description says replace: %s", a.RipeName, d)
+				}
+			}
+		}
+	}
+}

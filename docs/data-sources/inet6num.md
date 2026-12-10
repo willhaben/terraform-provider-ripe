@@ -27,7 +27,7 @@ output "inet6num_id" {
 
 ### Required
 
-- `inet6num` (String) The RIPE attribute `inet6num`. This attribute is part of the primary key. Set it to select the object. Write the key in canonical form, as RIPE stores it. Another form plans a replace after an import.
+- `inet6num` (String) The RIPE attribute `inet6num`. This attribute is part of the primary key. Set it to select the object. RIPE stores the key in canonical form.
 
 ### Optional
 
@@ -37,7 +37,7 @@ output "inet6num_id" {
 
 - `abuse_c` (String) The RIPE attribute `abuse-c`. It must name a `role` that has `abuse_mailbox`.
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The items have the order of the API.
-- `assignment_size` (String) The RIPE attribute `assignment-size`. RIPE does not allow a change of this value, so a change replaces the object. RIPE blocks the delete when more specific objects or other references exist, and then the replace fails. Set `lifecycle { prevent_destroy = true }` to stop an unplanned replace.
+- `assignment_size` (String) The RIPE attribute `assignment-size`.
 - `country` (List of String) The RIPE attribute `country`. The items have the order of the API.
 - `created` (String) The time when the server made the object.
 - `descr` (List of String) The RIPE attribute `descr`. The items have the order of the API.
@@ -56,6 +56,6 @@ output "inet6num_id" {
 - `org` (String) The RIPE attribute `org`. Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.
 - `prefixlen` (String) The RIPE attribute `prefixlen`.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.
-- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. RIPE NCC sets this value. An update sends it back unchanged.
-- `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value. RIPE does not allow a change of the status, so a change replaces the object. RIPE blocks the delete when more specific objects or other references exist, and then the replace fails. Set `lifecycle { prevent_destroy = true }` to stop an unplanned replace.
+- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. RIPE NCC sets this value.
+- `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The items have the order of the API.

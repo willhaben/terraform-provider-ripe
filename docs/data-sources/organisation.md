@@ -30,7 +30,7 @@ output "organisation_id" {
 
 ### Required
 
-- `organisation` (String) The RIPE attribute `organisation`. This attribute is part of the primary key. Set it to select the object. The key starts with `ORG-`. A new organisation needs the key `AUTO-1`.
+- `organisation` (String) The RIPE attribute `organisation`. This attribute is part of the primary key. Set it to select the object. The key starts with `ORG-`.
 
 ### Optional
 

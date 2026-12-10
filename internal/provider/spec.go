@@ -43,6 +43,8 @@ type AttrSpec struct {
 	ReplaceOnChange bool
 	// Note is extra text for the attribute description. Overrides set it.
 	Note string
+	// ResourceNote is write-side text that only the resource description has.
+	ResourceNote string
 }
 
 // ObjectSpec describes one RIPE object type.
@@ -203,6 +205,9 @@ func attrDescription(a AttrSpec) string {
 	}
 	if a.Note != "" {
 		d += " " + a.Note
+	}
+	if a.ResourceNote != "" {
+		d += " " + a.ResourceNote
 	}
 	return d
 }

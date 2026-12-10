@@ -109,13 +109,12 @@ const noteAuthRead = "An authenticated read returns the real `auth` lines of a m
 var attrNotes = map[string]string{
 	"notify":                    "RIPE sends an e-mail to this address on each change of the object.",
 	"mntner.mnt-nfy":            "RIPE sends an e-mail to this address on each change of an object that this maintainer protects.",
-	"sponsoring-org":            "RIPE NCC sets this value. An update sends it back unchanged.",
-	"aut-num.status":            "RIPE NCC sets this value. An update sends it back unchanged.",
-	"inetnum.status":            "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.",
-	"inet6num.status":           "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value. RIPE does not allow a change of the status, so a change replaces the object. " + noteReplaceDelete,
-	"inet6num.assignment-size":  "RIPE does not allow a change of this value, so a change replaces the object. " + noteReplaceDelete,
+	"sponsoring-org":            "RIPE NCC sets this value.",
+	"aut-num.status":            "RIPE NCC sets this value.",
+	"inetnum.status":            "RIPE NCC sets the status of most objects.",
+	"inet6num.status":           "RIPE NCC sets the status of most objects.",
 	"organisation.org-type":     "Only RIPE NCC sets all values except `OTHER`.",
-	"organisation.organisation": "The key starts with `ORG-`. A new organisation needs the key `AUTO-1`.",
+	"organisation.organisation": "The key starts with `ORG-`.",
 	"organisation.org-name":     "RIPE accepts only ASCII characters.",
 	"organisation.reg-nr":       "RIPE accepts only latin-1 characters.",
 	"address":                   "RIPE accepts only latin-1 characters.",
@@ -124,15 +123,27 @@ var attrNotes = map[string]string{
 	"aut-num.org":               "Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.",
 	"inetnum.org":               "Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.",
 	"inet6num.org":              "Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.",
-	"domain.nserver":            "RIPE tests the name server live.",
 	"domain.ds-rdata":           "RIPE NCC CDS updates can change this attribute outside Terraform.",
-	"inetnum.inetnum":           "Write the key as RIPE stores it, for example `192.0.2.0 - 192.0.2.255`. A prefix in the configuration plans a replace after an import.",
-	"inet6num.inet6num":         "Write the key in canonical form, as RIPE stores it. Another form plans a replace after an import.",
+	"inetnum.inetnum":           "RIPE stores the key as a range, for example `192.0.2.0 - 192.0.2.255`.",
+	"inet6num.inet6num":         "RIPE stores the key in canonical form.",
 	"as-set.as-set":             "The name needs an element that starts with `AS-`. A hierarchical name has elements that a colon separates, for example `AS64496:AS-EXAMPLE`.",
 	"route-set.route-set":       "The name needs an element that starts with `RS-`. A hierarchical name has elements that a colon separates.",
 	"rtr-set.rtr-set":           "The name needs an element that starts with `RTRS-`. A hierarchical name has elements that a colon separates.",
 	"peering-set.peering-set":   "The name needs an element that starts with `PRNG-`. A hierarchical name has elements that a colon separates.",
 	"filter-set.filter-set":     "The name needs an element that starts with `FLTR-`. A hierarchical name has elements that a colon separates.",
+}
+
+// resourceAttrNotes are write-side sentences, for example replace and set advice. Only the resource description has them. The keys have the same form as in attrNotes.
+var resourceAttrNotes = map[string]string{
+	"sponsoring-org":            "An update sends it back unchanged.",
+	"aut-num.status":            "An update sends it back unchanged.",
+	"inetnum.status":            "Set it only when RIPE allows the value.",
+	"inet6num.status":           "Set it only when RIPE allows the value. RIPE does not allow a change of the status, so a change replaces the object. " + noteReplaceDelete,
+	"inet6num.assignment-size":  "RIPE does not allow a change of this value, so a change replaces the object. " + noteReplaceDelete,
+	"organisation.organisation": "A new organisation needs the key `AUTO-1`.",
+	"domain.nserver":            "RIPE tests the name server live.",
+	"inetnum.inetnum":           "Write the key in this form. A prefix in the configuration plans a replace after an import.",
+	"inet6num.inet6num":         "Write the key in this form. Another form plans a replace after an import.",
 }
 
 // attrNote returns the note of an attribute. The type key wins over the general key.
@@ -141,6 +152,14 @@ func attrNote(ripeType, ripeName string) string {
 		return n
 	}
 	return attrNotes[ripeName]
+}
+
+// resourceAttrNote returns the resource-only note of an attribute. The type key wins over the general key.
+func resourceAttrNote(ripeType, ripeName string) string {
+	if n, ok := resourceAttrNotes[ripeType+"."+ripeName]; ok {
+		return n
+	}
+	return resourceAttrNotes[ripeName]
 }
 
 // caseSensitiveAttrs are free-text RIPE attributes (Appendix A of the RIPE Database documentation). The drift check keeps the case of their values.
@@ -179,6 +198,7 @@ func applyOverrides(spec ObjectSpec) ObjectSpec {
 		a.CaseSensitive = slices.Contains(caseSensitiveAttrs, a.RipeName)
 		a.TrailingDot = slices.Contains(trailingDotAttrs, a.RipeName)
 		a.Note = attrNote(spec.RipeType, a.RipeName)
+		a.ResourceNote = resourceAttrNote(spec.RipeType, a.RipeName)
 		a.ReplaceOnChange = slices.Contains(o.replaceOnChange, a.RipeName)
 		switch {
 		case a.RipeName == sourceAttr:

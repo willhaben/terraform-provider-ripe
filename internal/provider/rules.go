@@ -89,6 +89,25 @@ func stripComment(s string) string {
 	return strings.TrimSpace(value)
 }
 
+// noCommaItem rejects a comma outside braces in one list item. RIPE splits such an item into several lines, so the state would differ from the stored lines.
+// A comma inside braces is part of a value, for example a prefix list in mnt-routes.
+func noCommaItem(v string) string {
+	depth := 0
+	for _, r := range v {
+		switch r {
+		case '{':
+			depth++
+		case '}':
+			depth--
+		case ',':
+			if depth <= 0 {
+				return fmt.Sprintf("The item %q has a comma. RIPE splits it into several lines. Put each value in its own list item.", v)
+			}
+		}
+	}
+	return ""
+}
+
 // twoLetters checks a value that RIPE writes as two letters, for example a country code. The check has no code list.
 func twoLetters(what string) valueCheck {
 	return func(v string) string {

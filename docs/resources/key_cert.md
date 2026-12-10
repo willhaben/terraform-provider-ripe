@@ -4,14 +4,14 @@ page_title: "ripe_key_cert Resource - ripe"
 subcategory: ""
 description: |-
   Manages a key-cert object. It stores a public PGP or X.509 key in the RIPE Database.
-  The provider does not use the key to authenticate. The RIPE REST API accepts only API keys, and it does not accept PGP or X.509 signed updates. A PGPKEY-<id> line in auth of a maintainer has no integrity check, because RIPE does not test that the line names an existing key-cert. If you delete the key-cert, the maintainer cannot use this method any more.
+  The provider does not use the key to authenticate. The RIPE REST API accepts only API keys, and it does not accept PGP or X.509 signed updates. A PGPKEY-<id> line in auth of a maintainer needs an existing key-cert when you make the maintainer. RIPE does not check that the key matches the key ID. You cannot delete the key-cert while a maintainer names it in auth.
 ---
 
 # ripe_key_cert (Resource)
 
 Manages a `key-cert` object. It stores a public PGP or X.509 key in the RIPE Database.
 
-The provider does not use the key to authenticate. The RIPE REST API accepts only API keys, and it does not accept PGP or X.509 signed updates. A `PGPKEY-<id>` line in `auth` of a maintainer has no integrity check, because RIPE does not test that the line names an existing key-cert. If you delete the key-cert, the maintainer cannot use this method any more.
+The provider does not use the key to authenticate. The RIPE REST API accepts only API keys, and it does not accept PGP or X.509 signed updates. A `PGPKEY-<id>` line in `auth` of a maintainer needs an existing key-cert when you make the maintainer. RIPE does not check that the key matches the key ID. You cannot delete the key-cert while a maintainer names it in `auth`.
 
 ## Example Usage
 

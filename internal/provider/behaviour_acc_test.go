@@ -186,11 +186,11 @@ resource "ripe_person" "test" {
 	})
 }
 
-// TestAccCommaInListValue checks one list item that holds two maintainers, "A, B", in mnt-by. This is the RPSL list syntax.
-// A failure in the Check means that RIPE split the item into two lines. The message shows the stored lines. A failure in the plan means that the provider then shows drift for it, and the plan should reject such an item.
+// TestAccCommaInListValue checks that the plan rejects one list item that holds two maintainers, "A, B", in mnt-by.
+// RIPE splits such an item into two lines (tested in TEST), so the provider would show permanent drift.
+// A failure means that the plan rule is gone, and the config reaches RIPE.
 func TestAccCommaInListValue(t *testing.T) {
 	n := newAccNames()
-	second := "TFACC-" + n.suffix + "-2-MNT"
 	config := accMntnerConfig(n) + accSecondMntner(n) + `
 resource "ripe_person" "test" {
   person = "Terraform Acceptance Test"
@@ -202,15 +202,10 @@ resource "ripe_person" "test" {
 		PreCheck:                 func() { accPreCheck(t) },
 		ProtoV6ProviderFactories: accFactories(),
 		TerraformVersionChecks:   writeOnlyChecks,
-		CheckDestroy:             accCheckDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: config,
-				Check:  accCheckStored("ripe_person.test", "person", "mnt-by", n.mntner+", "+second),
-			},
-			{
-				Config:   config,
-				PlanOnly: true,
+				Config:      config,
+				ExpectError: regexp.MustCompile(`(?s)own\s+list\s+item`),
 			},
 		},
 	})

@@ -28,6 +28,10 @@ var attrChecks = map[string]valueCheck{
 	"language": twoLetters("language code"),
 }
 
+// splitListAttrs are the attributes with an RPSL list syntax. RIPE splits a comma list in one value into one line for each item (tested in TEST for mnt-by).
+// Free text such as remarks, descr and address is not in this list, because RIPE keeps its commas.
+var splitListAttrs = []string{"mnt-by", "mnt-lower", "mnt-routes", "mnt-domains", "mnt-ref", "mnt-irt", "admin-c", "tech-c", "zone-c", "member-of", "mbrs-by-ref", "members", "mp-members"}
+
 // setPrefixes are the set name elements that RIPE needs in the name of each set type.
 var setPrefixes = map[string]string{
 	"as-set":      "AS-",
@@ -86,7 +90,7 @@ var resourceNotes = map[string]string{
 	"mntner":       noteUnreferenced + "\n\n" + noteReferenced + "\n\nYou can make the first role and maintainer pair only together in the RIPE web UI. Each change of the object sends e-mail to `notify` and `mnt_nfy`.",
 	"organisation": noteHandleReuse + " " + noteUnreferenced + "\n\n" + noteReferenced + "\n\n" + notePersonalData("`address`, `phone`, `fax_no` and `e_mail`"),
 	"irt":          noteReferenced + "\n\n" + notePersonalData("`address`, `phone`, `fax_no` and `e_mail`"),
-	"key-cert":     "The provider does not use the key to authenticate. The RIPE REST API accepts only API keys, and it does not accept PGP or X.509 signed updates. A `PGPKEY-<id>` line in `auth` of a maintainer has no integrity check, because RIPE does not test that the line names an existing key-cert. If you delete the key-cert, the maintainer cannot use this method any more.",
+	"key-cert":     "The provider does not use the key to authenticate. The RIPE REST API accepts only API keys, and it does not accept PGP or X.509 signed updates. A `PGPKEY-<id>` line in `auth` of a maintainer needs an existing key-cert when you make the maintainer. RIPE does not check that the key matches the key ID. You cannot delete the key-cert while a maintainer names it in `auth`.",
 	"domain":       "RIPE tests the name servers live. A create or an update fails when a name server does not answer correctly. A create also fails when a parent or a child domain exists. Make one object for each zone, for example with `for_each` over the zones. RIPE NCC can change `ds_rdata` outside Terraform with CDS updates.",
 	"as-set":       "A new `as-set` needs a hierarchical name, and its parent `aut-num` must exist.",
 	"aut-num":      noteNCC,
@@ -239,6 +243,9 @@ func buildRules(spec ObjectSpec, o typeOverride) []objectRule {
 	for _, a := range spec.Attrs {
 		if check, ok := attrChecks[a.RipeName]; ok {
 			rules = append(rules, valueRule(a.TfName, check))
+		}
+		if a.Multiple && slices.Contains(splitListAttrs, a.RipeName) {
+			rules = append(rules, valueRule(a.TfName, noCommaItem))
 		}
 		if check, ok := o.valueChecks[a.RipeName]; ok {
 			rules = append(rules, valueRule(a.TfName, check))

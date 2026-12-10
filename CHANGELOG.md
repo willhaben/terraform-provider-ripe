@@ -18,6 +18,7 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ### Fixed
 
+- The plan now rejects a comma in one item of a list attribute that RIPE splits, for example `mnt_by = ["A-MNT, B-MNT"]`. RIPE stores such an item as two lines, so the state differed from RIPE and each plan showed drift. The attributes are `mnt_by`, `mnt_lower`, `mnt_routes`, `mnt_domains`, `mnt_ref`, `mnt_irt`, `admin_c`, `tech_c`, `zone_c`, `member_of`, `mbrs_by_ref`, `members` and `mp_members`. Put each value in its own item. Free text such as `remarks` keeps its commas.
 - An import with a key in the wrong case, for example `as64500`, now stores the `id` as RIPE returns it (`AS64500`). RIPE keys have no case.
 - An error message of RIPE that is about one attribute now starts with the attribute name, for example `remarks: <text>`. Before, the name was lost. The provider never shows the attribute value, because it can hold a secret.
 - A refresh right after a create no longer removes the new resource from the state. RIPE can need up to 10 seconds to show a new object in a lookup. A 404 in the first 15 seconds after a create now makes the provider look again once per second before it treats the object as gone.

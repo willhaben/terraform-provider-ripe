@@ -6,6 +6,8 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-10
+
 ### Changed
 
 - The provider setting `passwords` and the environment variable `RIPE_PASSWORDS` are deprecated. Since release 1.121, the RIPE Database does not accept maintainer passwords. Terraform shows a warning when you set `passwords`. Use `api_key`. A later version removes the setting.
@@ -72,7 +74,8 @@ The major version stays 0 until the first stable release. A new feature or a new
 - Generator that makes the object type specs from the RIPE metadata templates.
 - GitHub Actions workflows for tests and releases, and Dependabot.
 
-[Unreleased]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.3.0...v0.4.0

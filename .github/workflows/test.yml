@@ -24,6 +24,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The lifecycle tests need a terraform binary. Without the wrapper, the binary writes plain output.
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
       - run: go build ./...
       - run: go vet ./...
       # Acceptance tests need TF_ACC=1 and RIPE credentials, so CI runs unit tests only.

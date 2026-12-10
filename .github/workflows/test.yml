@@ -32,6 +32,7 @@ jobs:
       - run: go vet ./...
       # Acceptance tests need TF_ACC=1 and RIPE credentials, so CI runs unit tests only.
       - run: go test ./...
+      - run: make examples
 
   lint:
     name: golangci-lint

@@ -1,4 +1,4 @@
-.PHONY: build test testacc generate docs lint templates
+.PHONY: build test testacc generate docs examples lint templates
 
 build:
 	go build ./...
@@ -15,6 +15,9 @@ generate:
 
 docs:
 	go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate --provider-name ripe
+
+examples:
+	./scripts/validate-examples.sh
 
 lint:
 	golangci-lint run

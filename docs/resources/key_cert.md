@@ -3,12 +3,15 @@
 page_title: "ripe_key_cert Resource - ripe"
 subcategory: ""
 description: |-
-  Manages a key-cert object. It stores a public PGP or X.509 key that maintainers can use for authentication.
+  Manages a key-cert object. It stores a public PGP or X.509 key in the RIPE Database.
+  The provider does not use the key to authenticate. The RIPE REST API accepts only API keys, and it does not accept PGP or X.509 signed updates. A PGPKEY-<id> line in auth of a maintainer has no integrity check, because RIPE does not test that the line names an existing key-cert. If you delete the key-cert, the maintainer cannot use this method any more.
 ---
 
 # ripe_key_cert (Resource)
 
-Manages a `key-cert` object. It stores a public PGP or X.509 key that maintainers can use for authentication.
+Manages a `key-cert` object. It stores a public PGP or X.509 key in the RIPE Database.
+
+The provider does not use the key to authenticate. The RIPE REST API accepts only API keys, and it does not accept PGP or X.509 signed updates. A `PGPKEY-<id>` line in `auth` of a maintainer has no integrity check, because RIPE does not test that the line names an existing key-cert. If you delete the key-cert, the maintainer cannot use this method any more.
 
 ## Example Usage
 
@@ -31,16 +34,16 @@ resource "ripe_key_cert" "example" {
 ### Required
 
 - `certif` (List of String) The RIPE attribute `certif`. The provider keeps the order of the items.
-- `key_cert` (String) The RIPE attribute `key-cert`. This attribute is part of the primary key. A change replaces the object. Set it to `AUTO-1` for an X.509 certificate, and the server makes the key `X509-<n>`. Then the `id` attribute holds the key from the server. For a PGP key, set `PGPKEY-<id>`.
+- `key_cert` (String) The RIPE attribute `key-cert`. This attribute is part of the primary key. A change replaces the object. For a PGP key, set `PGPKEY-<id>`. For an X.509 certificate, set `AUTO-1`, and the server makes the key `X509-<n>`. Then the `id` attribute holds the key from the server, and the state keeps `AUTO-1`.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The provider keeps the order of the items.
 
 ### Optional
 
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The provider keeps the order of the items.
-- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items.
+- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The provider keeps the order of the items.
 - `remarks` (List of String) The RIPE attribute `remarks`. The provider keeps the order of the items.
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The provider keeps the order of the items.
 
 ### Read-Only

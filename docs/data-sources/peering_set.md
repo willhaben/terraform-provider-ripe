@@ -27,11 +27,11 @@ output "peering_set_id" {
 
 ### Required
 
-- `peering_set` (String) The RIPE attribute `peering-set`. This attribute is part of the primary key. Set it to select the object.
+- `peering_set` (String) The RIPE attribute `peering-set`. This attribute is part of the primary key. Set it to select the object. The name needs an element that starts with `PRNG-`. A hierarchical name has elements that a colon separates.
 
 ### Optional
 
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources.
 
 ### Read-Only
 
@@ -43,7 +43,7 @@ output "peering_set_id" {
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The items have the order of the API.
 - `mnt_lower` (List of String) The RIPE attribute `mnt-lower`. The items have the order of the API.
 - `mp_peering` (List of String) The RIPE attribute `mp-peering`. The items have the order of the API.
-- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API.
+- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The items have the order of the API.
 - `peering` (List of String) The RIPE attribute `peering`. The items have the order of the API.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.

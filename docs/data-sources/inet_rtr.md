@@ -31,7 +31,7 @@ output "inet_rtr_id" {
 
 ### Optional
 
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources.
 
 ### Read-Only
 
@@ -47,7 +47,7 @@ output "inet_rtr_id" {
 - `member_of` (List of String) The RIPE attribute `member-of`. The items have the order of the API.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The items have the order of the API.
 - `mp_peer` (List of String) The RIPE attribute `mp-peer`. The items have the order of the API.
-- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API.
+- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The items have the order of the API.
 - `peer` (List of String) The RIPE attribute `peer`. The items have the order of the API.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.

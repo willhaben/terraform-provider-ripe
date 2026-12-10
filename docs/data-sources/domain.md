@@ -31,19 +31,19 @@ output "domain_id" {
 
 ### Optional
 
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources.
 
 ### Read-Only
 
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The items have the order of the API.
 - `created` (String) The time when the server made the object.
 - `descr` (List of String) The RIPE attribute `descr`. The items have the order of the API.
-- `ds_rdata` (List of String) The RIPE attribute `ds-rdata`. The items have the order of the API.
+- `ds_rdata` (List of String) The RIPE attribute `ds-rdata`. The items have the order of the API. RIPE NCC CDS updates can change this attribute outside Terraform.
 - `id` (String) The primary key of the object as the server returns it, for example `AS64500`, or `192.0.2.0/24AS64500` for a route.
 - `last_modified` (String) The time of the last change to the object.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The items have the order of the API.
-- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API.
-- `nserver` (List of String) The RIPE attribute `nserver`. The items have the order of the API.
+- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
+- `nserver` (List of String) The RIPE attribute `nserver`. The items have the order of the API. RIPE tests the name server live.
 - `org` (List of String) The RIPE attribute `org`. The items have the order of the API.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The items have the order of the API.

@@ -43,7 +43,7 @@ The import ID of an object is the primary key as the RIPE API returns it. The ta
 
 A `ripe_route` and a `ripe_route6` have a key of two parts. The ID is the prefix and the origin AS with no separator. A `ripe_roa` ID has three parts that a colon separates. An IPv6 prefix adds more colons, for example `AS64496:2001:db8::/32:48`.
 
-To find the objects of one maintainer, use an inverse query on `mnt-by` with the read-only RIPE search API. The request is `GET https://rest.db.ripe.net/search?inverse-attribute=mnt-by&query-string=<MNTNER>&type-filter=<type>&source=<source>`. Add the flag `no-referenced`. Without it, the answer also holds the objects that the results reference. Use `limit` and `offset` to read more than one page. The API answers with the status 404 when it finds no object. The primary key of each object is in `objects.object[].primary-key.attribute[]`. For a `route`, this list has two items, the prefix and the origin, and the ID is both values together.
+To find the objects of one maintainer, use an inverse query on `mnt-by` with the read-only RIPE search API. The request is `GET https://rest.db.ripe.net/search?inverse-attribute=mnt-by&query-string=<MNTNER>&type-filter=<type>&source=<source>`. Add the flag `no-referenced`. Without it, the answer also holds the objects that the results reference. Use `limit` and `offset` to read more than one page. The API answers with the status 404 when it finds no object. An answer with the status 200 can also have an `errormessages` element, so the script reads it. The primary key of each object is in `objects.object[].primary-key.attribute[]`. For a `route`, this list has two items, the prefix and the origin, and the ID is both values together.
 
 This script prints one `import` block for each object of one type. It needs `curl` and `jq`. Call it with the maintainer and the RIPE object type, for example `./import-blocks.sh EXAMPLE-MNT aut-num`.
 
@@ -67,6 +67,11 @@ while :; do
     -o page.json -w '%{http_code}')
   [ "$code" = 404 ] && break
   [ "$code" = 200 ] || { echo "RIPE search failed: HTTP ${code}" >&2; exit 1; }
+  # a 200 answer can hold Error messages: print them and stop
+  if jq -e '[.errormessages.errormessage[]? | select(.severity == "Error")] | length > 0' page.json >/dev/null; then
+    jq -r '.errormessages.errormessage[] | select(.severity == "Error") | .text' page.json >&2
+    exit 1
+  fi
   # label of each block: the ID with every character that is not a letter or a digit replaced by an underscore
   jq -r --arg r "$resource" --arg t "$type" '
     .objects.object[] | select(.type == $t)
@@ -125,7 +130,9 @@ terraform import ripe_route.example '192.0.2.0/24AS64496'
 
 ## Known problems
 
-RIPE never returns `auth` values. The API shows only a filtered text, for example `SSO # Filtered`. After the import of a `ripe_mntner` or `ripe_irt`, the plan fails with the error that `auth` is mandatory. You must add the attribute by hand. Use `auth` for lines that are not secret, for example `SSO <email>`. Use the write-only attribute `auth_wo` for lines that must stay out of the state. If you set `auth_wo`, also set `auth_wo_version`. The provider keeps `auth` from the state and never compares it with the answer of the API. An update replaces the full object. So list every `auth` line that the object must keep.
+RIPE stores some keys in its own form. An import stores the key as RIPE returns it, for example `192.0.2.0 - 192.0.2.255` for an `inetnum`, or the canonical form for an `inet6num`. Write the key in the configuration in this form. If you do not, the first plan after the import shows a replace.
+
+The import does not read `auth`. The provider keeps `auth` from the state, and the state has none after an import. After the import of a `ripe_mntner` or `ripe_irt`, the plan fails with the error that `auth` is mandatory. You must add the attribute by hand. Use `auth` for lines that are not secret, for example `SSO <email>`. Use the write-only attribute `auth_wo` for lines that must stay out of the state. If you set `auth_wo`, also set `auth_wo_version`. The provider keeps `auth` from the state and never compares it with the answer of the API. An update replaces the full object. So list every `auth` line that the object must keep.
 
 Do not use `AUTO-1` in the configuration of an imported `ripe_person`, `ripe_role` or `ripe_organisation`. After an import, the state has the real key. A configuration with `AUTO-1` plans a replace. Use the real key, for example `nic_hdl = "AA1-RIPE"`.
 

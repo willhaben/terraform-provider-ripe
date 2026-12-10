@@ -43,11 +43,11 @@ resource "ripe_inet_rtr" "example" {
 - `interface` (List of String) The RIPE attribute `interface`. The provider keeps the order of the items.
 - `member_of` (List of String) The RIPE attribute `member-of`. The provider keeps the order of the items.
 - `mp_peer` (List of String) The RIPE attribute `mp-peer`. The provider keeps the order of the items.
-- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items.
+- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The provider keeps the order of the items.
 - `peer` (List of String) The RIPE attribute `peer`. The provider keeps the order of the items.
 - `remarks` (List of String) The RIPE attribute `remarks`. The provider keeps the order of the items.
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object.
 
 ### Read-Only
 

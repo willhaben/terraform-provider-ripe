@@ -3,12 +3,12 @@
 page_title: "ripe_key_cert Data Source - ripe"
 subcategory: ""
 description: |-
-  Reads a key-cert object. It stores a public PGP or X.509 key that maintainers can use for authentication.
+  Reads a key-cert object. It stores a public PGP or X.509 key in the RIPE Database.
 ---
 
 # ripe_key_cert (Data Source)
 
-Reads a `key-cert` object. It stores a public PGP or X.509 key that maintainers can use for authentication.
+Reads a `key-cert` object. It stores a public PGP or X.509 key in the RIPE Database.
 
 ## Example Usage
 
@@ -31,7 +31,7 @@ output "key_cert_id" {
 
 ### Optional
 
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources.
 
 ### Read-Only
 
@@ -43,7 +43,7 @@ output "key_cert_id" {
 - `last_modified` (String) The time of the last change to the object.
 - `method` (String) The RIPE attribute `method`.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The items have the order of the API.
-- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API.
+- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The items have the order of the API.
 - `owner` (List of String) The RIPE attribute `owner`. The items have the order of the API.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.

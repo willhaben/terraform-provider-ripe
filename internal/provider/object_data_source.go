@@ -46,7 +46,7 @@ func (d *objectDataSource) Metadata(_ context.Context, _ datasource.MetadataRequ
 
 func (d *objectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Reads one object from the RIPE Database. The data source works for each object type that the REST API can read, also for types that have no resource. It returns the attributes in the order of the API. The API filters some values, for example auth lines and e-mail addresses. The data source returns them as the API shows them.",
+		Description: "Reads one object from the RIPE Database. The data source works for each object type that the REST API can read, also for types that have no resource. It returns the attributes in the order of the API. The API can filter some values, for example e-mail addresses. It filters auth lines unless the API key authorises the maintainer. The data source returns the values as the API shows them, so the state can hold real auth lines. They can be sensitive.",
 		Attributes: map[string]schema.Attribute{
 			"type": schema.StringAttribute{
 				Required:    true,

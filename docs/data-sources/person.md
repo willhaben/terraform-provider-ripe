@@ -4,11 +4,17 @@ page_title: "ripe_person Data Source - ripe"
 subcategory: ""
 description: |-
   Reads a person object. It describes a natural person that is a contact for other objects.
+  Each read of a person or role object counts against a daily limit of 1,000 for each IP address or account. At the limit, RIPE blocks all queries until midnight UTC. Each refresh and each data source is a read.
+  The attributes address, phone, fax_no and e_mail can hold personal data. The state stores them as plain strings.
 ---
 
 # ripe_person (Data Source)
 
 Reads a `person` object. It describes a natural person that is a contact for other objects.
+
+Each read of a `person` or `role` object counts against a daily limit of 1,000 for each IP address or account. At the limit, RIPE blocks all queries until midnight UTC. Each refresh and each data source is a read.
+
+The attributes `address`, `phone`, `fax_no` and `e_mail` can hold personal data. The state stores them as plain strings.
 
 ## Example Usage
 
@@ -31,11 +37,11 @@ output "person_id" {
 
 ### Optional
 
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources.
 
 ### Read-Only
 
-- `address` (List of String) The RIPE attribute `address`. The items have the order of the API.
+- `address` (List of String) The RIPE attribute `address`. The items have the order of the API. RIPE accepts only latin-1 characters.
 - `contact` (List of String) The RIPE attribute `contact`. The items have the order of the API.
 - `created` (String) The time when the server made the object.
 - `e_mail` (List of String) The RIPE attribute `e-mail`. The items have the order of the API.
@@ -44,7 +50,7 @@ output "person_id" {
 - `last_modified` (String) The time of the last change to the object.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The items have the order of the API.
 - `mnt_ref` (List of String) The RIPE attribute `mnt-ref`. The items have the order of the API.
-- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API.
+- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The items have the order of the API.
 - `person` (String) The RIPE attribute `person`.
 - `phone` (List of String) The RIPE attribute `phone`. The items have the order of the API.

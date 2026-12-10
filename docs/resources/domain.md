@@ -4,11 +4,14 @@ page_title: "ripe_domain Resource - ripe"
 subcategory: ""
 description: |-
   Manages a domain object. It describes a reverse DNS delegation and its name servers.
+  RIPE tests the name servers live. A create or an update fails when a name server does not answer correctly. A create also fails when a parent or a child domain exists. Make one object for each zone, for example with for_each over the zones. RIPE NCC can change ds_rdata outside Terraform with CDS updates.
 ---
 
 # ripe_domain (Resource)
 
 Manages a `domain` object. It describes a reverse DNS delegation and its name servers.
+
+RIPE tests the name servers live. A create or an update fails when a name server does not answer correctly. A create also fails when a parent or a child domain exists. Make one object for each zone, for example with `for_each` over the zones. RIPE NCC can change `ds_rdata` outside Terraform with CDS updates.
 
 ## Example Usage
 
@@ -32,18 +35,18 @@ resource "ripe_domain" "example" {
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The provider keeps the order of the items.
 - `domain` (String) The RIPE attribute `domain`. This attribute is part of the primary key. A change replaces the object.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The provider keeps the order of the items.
-- `nserver` (List of String) The RIPE attribute `nserver`. The provider keeps the order of the items.
+- `nserver` (List of String) The RIPE attribute `nserver`. The provider keeps the order of the items. RIPE tests the name server live.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The provider keeps the order of the items.
 - `zone_c` (List of String) The RIPE attribute `zone-c`. The provider keeps the order of the items.
 
 ### Optional
 
 - `descr` (List of String) The RIPE attribute `descr`. The provider keeps the order of the items.
-- `ds_rdata` (List of String) The RIPE attribute `ds-rdata`. The provider keeps the order of the items.
-- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items.
+- `ds_rdata` (List of String) The RIPE attribute `ds-rdata`. The provider keeps the order of the items. RIPE NCC CDS updates can change this attribute outside Terraform.
+- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The provider keeps the order of the items.
 - `remarks` (List of String) The RIPE attribute `remarks`. The provider keeps the order of the items.
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object.
 
 ### Read-Only
 

@@ -75,12 +75,12 @@ func (p *ripeProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp 
 			},
 			"default_source": schema.StringAttribute{
 				Optional:    true,
-				Description: "Default source of the objects, for example RIPE or TEST. A resource can set its own source. Defaults to the environment variable RIPE_SOURCE, then to RIPE.",
+				Description: "Default source of the objects, for example RIPE or TEST. A resource can set its own source. Only RIPE and TEST accept writes. Defaults to the environment variable RIPE_SOURCE, then to RIPE.",
 			},
 			"api_key": schema.StringAttribute{
 				Optional:    true,
 				Sensitive:   true,
-				Description: "RIPE API key for HTTP Basic authentication. It is the Base64 string that RIPE shows when it makes the key. Defaults to the environment variable RIPE_API_KEY. Write calls need an API key.",
+				Description: "RIPE API key for HTTP Basic authentication. It is the Base64 string that RIPE shows when it makes the key. An API key is valid for at most one year, and you can limit it to one maintainer. Defaults to the environment variable RIPE_API_KEY. Write calls need an API key.",
 			},
 			"passwords": schema.ListAttribute{
 				Optional:           true,

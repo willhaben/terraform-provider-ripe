@@ -4,11 +4,14 @@ page_title: "ripe_organisation Data Source - ripe"
 subcategory: ""
 description: |-
   Reads an organisation object. It describes an organisation that holds resources or has a relation to them.
+  The attributes address, phone, fax_no and e_mail can hold personal data. The state stores them as plain strings.
 ---
 
 # ripe_organisation (Data Source)
 
 Reads an `organisation` object. It describes an organisation that holds resources or has a relation to them.
+
+The attributes `address`, `phone`, `fax_no` and `e_mail` can hold personal data. The state stores them as plain strings.
 
 ## Example Usage
 
@@ -27,16 +30,16 @@ output "organisation_id" {
 
 ### Required
 
-- `organisation` (String) The RIPE attribute `organisation`. This attribute is part of the primary key. Set it to select the object.
+- `organisation` (String) The RIPE attribute `organisation`. This attribute is part of the primary key. Set it to select the object. The key starts with `ORG-`. A new organisation needs the key `AUTO-1`.
 
 ### Optional
 
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources.
 
 ### Read-Only
 
-- `abuse_c` (String) The RIPE attribute `abuse-c`.
-- `address` (List of String) The RIPE attribute `address`. The items have the order of the API.
+- `abuse_c` (String) The RIPE attribute `abuse-c`. It must name a `role` that has `abuse_mailbox`.
+- `address` (List of String) The RIPE attribute `address`. The items have the order of the API. RIPE accepts only latin-1 characters.
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The items have the order of the API.
 - `contact` (List of String) The RIPE attribute `contact`. The items have the order of the API.
 - `country` (String) The RIPE attribute `country`.
@@ -50,12 +53,12 @@ output "organisation_id" {
 - `last_modified` (String) The time of the last change to the object.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The items have the order of the API.
 - `mnt_ref` (List of String) The RIPE attribute `mnt-ref`. The items have the order of the API.
-- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API.
+- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The items have the order of the API.
-- `org_name` (String) The RIPE attribute `org-name`.
-- `org_type` (String) The RIPE attribute `org-type`.
+- `org_name` (String) The RIPE attribute `org-name`. RIPE accepts only ASCII characters.
+- `org_type` (String) The RIPE attribute `org-type`. Only RIPE NCC sets all values except `OTHER`.
 - `phone` (List of String) The RIPE attribute `phone`. The items have the order of the API.
 - `ref_nfy` (List of String) The RIPE attribute `ref-nfy`. The items have the order of the API.
-- `reg_nr` (String) The RIPE attribute `reg-nr`.
+- `reg_nr` (String) The RIPE attribute `reg-nr`. RIPE accepts only latin-1 characters.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The items have the order of the API.

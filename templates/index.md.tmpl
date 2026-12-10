@@ -19,7 +19,7 @@ The provider has one resource for each object type that users can change in the 
 
 Use an API key. Plan, validate and read calls of public objects need no credentials. A create, update or delete call fails with an error when you set no API key.
 
-Set `api_key` or the environment variable `RIPE_API_KEY`. The value is the Base64 string that RIPE shows when you make the key. The provider sends it with HTTP Basic authentication. The maintainer of each object must have an `auth` line `SSO <email>` for the RIPE NCC Access account of the key.
+Set `api_key` or the environment variable `RIPE_API_KEY`. The value is the Base64 string that RIPE shows when you make the key. The provider sends it with HTTP Basic authentication. The maintainer of each object must have an `auth` line `SSO <email>` for the RIPE NCC Access account of the key. An API key is valid for at most one year. You can limit a key to one maintainer. Make a new key before the old key expires.
 
 The setting `passwords` and the environment variable `RIPE_PASSWORDS` are deprecated. Since release 1.121, the RIPE Database does not accept maintainer passwords. A later version of the provider removes the setting.
 
@@ -50,11 +50,11 @@ An unknown credential does not cause an error at plan time. A call that needs th
 
 The `auth` attribute of `ripe_mntner` and `ripe_irt` can hold lines that you do not want in the state, for example `SSO <email>` with a personal e-mail address. Put these lines in `auth_wo`, a write-only attribute. Terraform sends it to the provider during apply and never stores it. Write-only attributes need Terraform 1.11 or later. Older versions fail only when you set a write-only attribute.
 
-Terraform cannot see a change in a write-only value. Change the number in `auth_wo_version` to update the object after you change `auth_wo`. Use `auth` for lines that are not secret, for example `SSO noc@example.net` or `PGPKEY-<id>`. Set at least one of `auth` and `auth_wo`. The API filters `auth` values on read, so the provider keeps `auth` from the state and does not compare it.
+Terraform cannot see a change in a write-only value. Change the number in `auth_wo_version` to update the object after you change `auth_wo`. Use `auth` for lines that are not secret, for example `SSO noc@example.net` or `PGPKEY-<id>`. Set at least one of `auth` and `auth_wo`. The provider keeps `auth` from the state and never compares it with the answer of the API.
 
 ## Sources
 
-Each object belongs to a source, for example `RIPE`, `RIPE-NONAUTH` or `TEST`. The setting `default_source` is the source for all resources that do not set their own `source`. A resource can set `source` to use another source. For example, set `source = "RIPE-NONAUTH"` on a `ripe_route` to manage a route object in the non-authoritative database. A change of `source` replaces the object.
+Each object belongs to a source, for example `RIPE` or `TEST`. The setting `default_source` is the source for all resources that do not set their own `source`. A resource can set `source` to use another source. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only, so use them only in data sources. A change of `source` replaces the object.
 
 After an import, the state has no `source`. The provider reads the object from `default_source`. To import an object of another source, set `default_source` to that source for the import.
 
@@ -62,7 +62,47 @@ After an import, the state has no `source`. The provider reads the object from `
 
 The `id` of a resource is the primary key as the RIPE API returns it. A `ripe_route` or `ripe_route6` has a key of two parts: the prefix and the origin AS, for example `192.0.2.0/24AS64496`. Use the `id` for import.
 
-For `ripe_person`, `ripe_role` and `ripe_organisation`, do not set the key attribute. Then the provider asks the server to make the key, and `id` holds it. A configuration with `AUTO-1` plans a replace after an import.
+RIPE writes some keys in its own form. An `inetnum` prefix becomes a range such as `192.0.2.0 - 192.0.2.255`, and an `inet6num` gets the canonical form. An import stores the key in this form. Write the key in the configuration in the same form. If you do not, the first plan after the import shows a replace.
+
+For `ripe_person`, `ripe_role` and `ripe_organisation`, do not set the key attribute. Then the provider asks the server to make the key, and `id` holds it. Use `id` in references. If you set `nic_hdl = "AUTO-1"`, the state keeps `AUTO-1` and not the real key. The value `AUTO-1XY` gives the handle the initials `XY`. A configuration with `AUTO-1` plans a replace after an import. RIPE does not let you use a deleted `nic-hdl` or organisation ID again, and a `person` and a `role` share one `nic-hdl` namespace. A new `organisation` needs the key `AUTO-1`.
+
+Other keys follow RIPE name rules. An `irt` name starts with `IRT-`, and an organisation ID starts with `ORG-`. A set name needs an element with its type prefix: `AS-`, `RS-`, `RTRS-`, `PRNG-` or `FLTR-`. A hierarchical name such as `AS64496:AS-EXAMPLE` is allowed. A new `ripe_as_set` needs a hierarchical name, and its parent `aut-num` must exist. A `ripe_key_cert` has the key `PGPKEY-<id>`, or `AUTO-1` for an X.509 certificate.
+
+## Values
+
+A `#` starts a comment in each value, and RIPE stores the comment apart from the value. RIPE removes comments from keys and from `source`. The attribute `org_name` accepts only ASCII characters. The attributes `address` and `reg_nr` accept only latin-1 characters. RIPE NCC sets most statuses of `inetnum`, `inet6num` and `aut-num`, all `org_type` values except `OTHER`, and `sponsoring_org`.
+
+Objects with personal data are `ripe_person`, `ripe_role`, `ripe_organisation` and `ripe_irt`. The state holds `address`, `phone` and `e_mail` of these objects as plain strings. Protect the state.
+
+A data source of `ripe_mntner` or `ripe_irt` reads real `auth` lines when the API key authorises the maintainer. The state then holds these lines as sensitive values.
+
+## Dependencies and delete
+
+RIPE does not delete an object that another object references. A literal handle in a configuration, for example `admin_c = ["AA1-RIPE"]`, gives Terraform no order for the destroy. Use a reference such as `ripe_person.admin.id`, or use `depends_on`.
+
+RIPE deletes an unreferenced `person`, `role`, `mntner` or `organisation` after 90 days. Terraform then plans a create. Only RIPE NCC can delete an object that has a RIPE NCC maintainer, or change its `org`. The `abuse_c` of an object must name a `role` that has `abuse_mailbox`. You can make the first `role` and `mntner` pair only together in the RIPE web UI.
+
+## Limits and e-mail
+
+Each apply that changes an object sends e-mail to `notify` and `mnt-nfy`. Each read of a `person` or `role` object counts against a daily limit of 1,000 for each IP address or account. At the limit, RIPE blocks all queries until midnight UTC. A refresh and a data source also read objects.
+
+## Domains
+
+A `ripe_domain` is one reverse zone. RIPE tests the name servers live when you create or change it. A create fails when a parent or a child domain exists. Use one object for each zone, for example with `for_each`.
+
+```terraform
+resource "ripe_domain" "zone" {
+  for_each = toset(["2.0.192.in-addr.arpa", "100.51.198.in-addr.arpa"])
+
+  domain  = each.key
+  nserver = ["ns1.example.net", "ns2.example.net"]
+  admin_c = [ripe_role.noc.id]
+  tech_c  = [ripe_role.noc.id]
+  mnt_by  = [ripe_mntner.example.id]
+}
+```
+
+RIPE NCC CDS updates can change `ds_rdata` outside Terraform.
 
 To bring objects that already exist under Terraform control, read the [import guide](guides/import).
 

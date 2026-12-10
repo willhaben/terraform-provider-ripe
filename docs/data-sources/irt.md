@@ -4,11 +4,17 @@ page_title: "ripe_irt Data Source - ripe"
 subcategory: ""
 description: |-
   Reads an irt object. It describes an incident response team that handles security reports.
+  The attributes address, phone, fax_no and e_mail can hold personal data. The state stores them as plain strings.
+  An authenticated read returns the real auth lines of a maintainer that the API key authorises. The state then holds these lines, for example SSO <email>, as sensitive values. Without a matching key, RIPE filters the lines.
 ---
 
 # ripe_irt (Data Source)
 
 Reads an `irt` object. It describes an incident response team that handles security reports.
+
+The attributes `address`, `phone`, `fax_no` and `e_mail` can hold personal data. The state stores them as plain strings.
+
+An authenticated read returns the real `auth` lines of a maintainer that the API key authorises. The state then holds these lines, for example `SSO <email>`, as sensitive values. Without a matching key, RIPE filters the lines.
 
 ## Example Usage
 
@@ -27,17 +33,17 @@ output "irt_id" {
 
 ### Required
 
-- `irt` (String) The RIPE attribute `irt`. This attribute is part of the primary key. Set it to select the object.
+- `irt` (String) The RIPE attribute `irt`. This attribute is part of the primary key. Set it to select the object. The key starts with `IRT-`.
 
 ### Optional
 
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources.
 
 ### Read-Only
 
-- `address` (List of String) The RIPE attribute `address`. The items have the order of the API.
+- `address` (List of String) The RIPE attribute `address`. The items have the order of the API. RIPE accepts only latin-1 characters.
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The items have the order of the API.
-- `auth` (List of String, Sensitive) The RIPE attribute `auth`. The items have the order of the API. The API filters these values, for example `SSO # Filtered`. The data source returns them as the API shows them.
+- `auth` (List of String, Sensitive) The RIPE attribute `auth`. The items have the order of the API. The data source returns the values as the API shows them. If the API key matches a maintainer of the object, the API returns the real lines, and the state then holds them. The provider marks the attribute as sensitive. Without a matching key, the API filters the lines, for example `SSO # Filtered`.
 - `contact` (List of String) The RIPE attribute `contact`. The items have the order of the API.
 - `created` (String) The time when the server made the object.
 - `e_mail` (List of String) The RIPE attribute `e-mail`. The items have the order of the API.
@@ -48,7 +54,7 @@ output "irt_id" {
 - `last_modified` (String) The time of the last change to the object.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The items have the order of the API.
 - `mnt_ref` (List of String) The RIPE attribute `mnt-ref`. The items have the order of the API.
-- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API.
+- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The items have the order of the API.
 - `phone` (List of String) The RIPE attribute `phone`. The items have the order of the API.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.

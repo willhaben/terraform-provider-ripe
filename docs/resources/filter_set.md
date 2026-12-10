@@ -29,7 +29,7 @@ resource "ripe_filter_set" "example" {
 ### Required
 
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The provider keeps the order of the items.
-- `filter_set` (String) The RIPE attribute `filter-set`. This attribute is part of the primary key. A change replaces the object.
+- `filter_set` (String) The RIPE attribute `filter-set`. This attribute is part of the primary key. A change replaces the object. The name needs an element that starts with `FLTR-`. A hierarchical name has elements that a colon separates.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The provider keeps the order of the items.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The provider keeps the order of the items.
 
@@ -39,10 +39,10 @@ resource "ripe_filter_set" "example" {
 - `filter` (String) The RIPE attribute `filter`.
 - `mnt_lower` (List of String) The RIPE attribute `mnt-lower`. The provider keeps the order of the items.
 - `mp_filter` (String) The RIPE attribute `mp-filter`.
-- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items.
+- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The provider keeps the order of the items.
 - `remarks` (List of String) The RIPE attribute `remarks`. The provider keeps the order of the items.
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object.
 
 ### Read-Only
 

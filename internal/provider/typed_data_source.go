@@ -76,13 +76,16 @@ func (s ObjectSpec) buildDataSourceSchema() schema.Schema {
 	if desc == "" {
 		desc = fmt.Sprintf("Reads a RIPE Database `%s` object.", s.RipeType)
 	}
+	if s.DataNotes != "" {
+		desc += "\n\n" + s.DataNotes
+	}
 	return schema.Schema{Description: desc, Attributes: attrs}
 }
 
 func dataAttrDescription(a AttrSpec) string {
 	switch a.RipeName {
 	case sourceAttr:
-		return "The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting."
+		return "The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources."
 	case createdAttr:
 		return "The time when the server made the object."
 	case lastModifiedAttr:
@@ -96,7 +99,10 @@ func dataAttrDescription(a AttrSpec) string {
 		d += " The items have the order of the API."
 	}
 	if a.WriteOnly {
-		d += " The API filters these values, for example `SSO # Filtered`. The data source returns them as the API shows them."
+		d += " The data source returns the values as the API shows them. If the API key matches a maintainer of the object, the API returns the real lines, and the state then holds them. The provider marks the attribute as sensitive. Without a matching key, the API filters the lines, for example `SSO # Filtered`."
+	}
+	if a.Note != "" {
+		d += " " + a.Note
 	}
 	return d
 }

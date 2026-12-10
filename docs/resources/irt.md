@@ -4,11 +4,17 @@ page_title: "ripe_irt Resource - ripe"
 subcategory: ""
 description: |-
   Manages an irt object. It describes an incident response team that handles security reports.
+  RIPE does not delete an object that another object references. A literal handle in a configuration gives Terraform no order for the destroy. Use a reference to this resource, or depends_on, in the objects that name it.
+  The attributes address, phone, fax_no and e_mail can hold personal data. The state stores them as plain strings.
 ---
 
 # ripe_irt (Resource)
 
 Manages an `irt` object. It describes an incident response team that handles security reports.
+
+RIPE does not delete an object that another object references. A literal handle in a configuration gives Terraform no order for the destroy. Use a reference to this resource, or `depends_on`, in the objects that name it.
+
+The attributes `address`, `phone`, `fax_no` and `e_mail` can hold personal data. The state stores them as plain strings.
 
 ## Example Usage
 
@@ -37,10 +43,10 @@ resource "ripe_irt" "example" {
 
 ### Required
 
-- `address` (List of String) The RIPE attribute `address`. The provider keeps the order of the items.
+- `address` (List of String) The RIPE attribute `address`. The provider keeps the order of the items. RIPE accepts only latin-1 characters.
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The provider keeps the order of the items.
 - `e_mail` (List of String) The RIPE attribute `e-mail`. The provider keeps the order of the items.
-- `irt` (String) The RIPE attribute `irt`. This attribute is part of the primary key. A change replaces the object.
+- `irt` (String) The RIPE attribute `irt`. This attribute is part of the primary key. A change replaces the object. The key starts with `IRT-`.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The provider keeps the order of the items.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The provider keeps the order of the items.
 
@@ -48,7 +54,7 @@ resource "ripe_irt" "example" {
 
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
-- `auth` (List of String, Sensitive) The RIPE attribute `auth`. The provider keeps the order of the items. Use it for values that are not secret, for example `SSO <email>` or `PGPKEY-<id>`. Put secret values in `auth_wo`. Set at least one of the two. The provider does not read this value from the server, because the server filters it.
+- `auth` (List of String, Sensitive) The RIPE attribute `auth`. The provider keeps the order of the items. Use it for values that are not secret, for example `SSO <email>` or `PGPKEY-<id>`. Put secret values in `auth_wo`. Set at least one of the two. The provider does not read this value from the server, because the server filters it without a matching API key.
 - `auth_wo` (List of String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Write-only values of the RIPE attribute `auth`, for example `SSO <email>`. Terraform does not store them in the plan or the state. The provider sends them after the values of `auth`. Set `auth_wo_version` to a new number when you change these values. This attribute needs Terraform 1.11 or later.
 - `auth_wo_version` (Number) Change this number to send the values of `auth_wo` to the server again. A change causes an in-place update.
 - `contact` (List of String) The RIPE attribute `contact`. The provider keeps the order of the items.
@@ -56,12 +62,12 @@ resource "ripe_irt" "example" {
 - `fax_no` (List of String) The RIPE attribute `fax-no`. The provider keeps the order of the items.
 - `irt_nfy` (List of String) The RIPE attribute `irt-nfy`. The provider keeps the order of the items.
 - `mnt_ref` (List of String) The RIPE attribute `mnt-ref`. The provider keeps the order of the items.
-- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items.
+- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The provider keeps the order of the items.
 - `phone` (List of String) The RIPE attribute `phone`. The provider keeps the order of the items.
 - `remarks` (List of String) The RIPE attribute `remarks`. The provider keeps the order of the items.
 - `signature` (List of String) The RIPE attribute `signature`. The provider keeps the order of the items.
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object.
 
 ### Read-Only
 

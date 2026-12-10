@@ -3,12 +3,12 @@
 page_title: "ripe_object Data Source - ripe"
 subcategory: ""
 description: |-
-  Reads one object from the RIPE Database. The data source works for each object type that the REST API can read, also for types that have no resource. It returns the attributes in the order of the API. The API filters some values, for example auth lines and e-mail addresses. The data source returns them as the API shows them.
+  Reads one object from the RIPE Database. The data source works for each object type that the REST API can read, also for types that have no resource. It returns the attributes in the order of the API. The API can filter some values, for example e-mail addresses. It filters auth lines unless the API key authorises the maintainer. The data source returns the values as the API shows them, so the state can hold real auth lines. They can be sensitive.
 ---
 
 # ripe_object (Data Source)
 
-Reads one object from the RIPE Database. The data source works for each object type that the REST API can read, also for types that have no resource. It returns the attributes in the order of the API. The API filters some values, for example auth lines and e-mail addresses. The data source returns them as the API shows them.
+Reads one object from the RIPE Database. The data source works for each object type that the REST API can read, also for types that have no resource. It returns the attributes in the order of the API. The API can filter some values, for example e-mail addresses. It filters auth lines unless the API key authorises the maintainer. The data source returns the values as the API shows them, so the state can hold real auth lines. They can be sensitive.
 
 ## Example Usage
 

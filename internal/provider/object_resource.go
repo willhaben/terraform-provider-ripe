@@ -274,7 +274,7 @@ func (r *objectResource) ImportState(ctx context.Context, req resource.ImportSta
 	for _, a := range r.spec.Attrs {
 		if a.WriteOnly {
 			resp.Diagnostics.AddWarning(fmt.Sprintf("Set %s in the configuration", a.TfName),
-				fmt.Sprintf("The server filters the RIPE attribute %q, so the import cannot read it. Set %q or %q in the configuration. The next apply sends the values to the server.", a.RipeName, a.TfName, a.TfName+writeOnlySuffix))
+				fmt.Sprintf("The provider does not read the RIPE attribute %q on import, because the server filters it without a matching API key. Set %q or %q in the configuration. The next apply sends the values to the server.", a.RipeName, a.TfName, a.TfName+writeOnlySuffix))
 		}
 	}
 }

@@ -4,11 +4,14 @@ page_title: "ripe_mntner Data Source - ripe"
 subcategory: ""
 description: |-
   Reads a mntner object. It describes a maintainer that holds the authentication data for other objects.
+  An authenticated read returns the real auth lines of a maintainer that the API key authorises. The state then holds these lines, for example SSO <email>, as sensitive values. Without a matching key, RIPE filters the lines.
 ---
 
 # ripe_mntner (Data Source)
 
 Reads a `mntner` object. It describes a maintainer that holds the authentication data for other objects.
+
+An authenticated read returns the real `auth` lines of a maintainer that the API key authorises. The state then holds these lines, for example `SSO <email>`, as sensitive values. Without a matching key, RIPE filters the lines.
 
 ## Example Usage
 
@@ -31,20 +34,20 @@ output "mntner_id" {
 
 ### Optional
 
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources.
 
 ### Read-Only
 
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The items have the order of the API.
-- `auth` (List of String, Sensitive) The RIPE attribute `auth`. The items have the order of the API. The API filters these values, for example `SSO # Filtered`. The data source returns them as the API shows them.
+- `auth` (List of String, Sensitive) The RIPE attribute `auth`. The items have the order of the API. The data source returns the values as the API shows them. If the API key matches a maintainer of the object, the API returns the real lines, and the state then holds them. The provider marks the attribute as sensitive. Without a matching key, the API filters the lines, for example `SSO # Filtered`.
 - `created` (String) The time when the server made the object.
 - `descr` (List of String) The RIPE attribute `descr`. The items have the order of the API.
 - `id` (String) The primary key of the object as the server returns it, for example `AS64500`, or `192.0.2.0/24AS64500` for a route.
 - `last_modified` (String) The time of the last change to the object.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The items have the order of the API.
-- `mnt_nfy` (List of String) The RIPE attribute `mnt-nfy`. The items have the order of the API.
+- `mnt_nfy` (List of String) The RIPE attribute `mnt-nfy`. The items have the order of the API. RIPE sends an e-mail to this address on each change of an object that this maintainer protects.
 - `mnt_ref` (List of String) The RIPE attribute `mnt-ref`. The items have the order of the API.
-- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API.
+- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The items have the order of the API.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The items have the order of the API.

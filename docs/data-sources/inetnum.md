@@ -27,15 +27,15 @@ output "inetnum_id" {
 
 ### Required
 
-- `inetnum` (String) The RIPE attribute `inetnum`. This attribute is part of the primary key. Set it to select the object.
+- `inetnum` (String) The RIPE attribute `inetnum`. This attribute is part of the primary key. Set it to select the object. Write the key as RIPE stores it, for example `192.0.2.0 - 192.0.2.255`. A prefix in the configuration plans a replace after an import.
 
 ### Optional
 
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources.
 
 ### Read-Only
 
-- `abuse_c` (String) The RIPE attribute `abuse-c`.
+- `abuse_c` (String) The RIPE attribute `abuse-c`. It must name a `role` that has `abuse_mailbox`.
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The items have the order of the API.
 - `assignment_size` (String) The RIPE attribute `assignment-size`.
 - `country` (List of String) The RIPE attribute `country`. The items have the order of the API.
@@ -52,10 +52,10 @@ output "inetnum_id" {
 - `mnt_lower` (List of String) The RIPE attribute `mnt-lower`. The items have the order of the API.
 - `mnt_routes` (List of String) The RIPE attribute `mnt-routes`. The items have the order of the API.
 - `netname` (String) The RIPE attribute `netname`.
-- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API.
-- `org` (String) The RIPE attribute `org`.
+- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
+- `org` (String) The RIPE attribute `org`. Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.
 - `prefixlen` (String) The RIPE attribute `prefixlen`.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.
-- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`.
-- `status` (String) The RIPE attribute `status`.
+- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. Only RIPE NCC sets this attribute.
+- `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The items have the order of the API.

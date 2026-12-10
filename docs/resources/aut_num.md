@@ -4,11 +4,14 @@ page_title: "ripe_aut_num Resource - ripe"
 subcategory: ""
 description: |-
   Manages an aut-num object. It describes an autonomous system (AS) and its routing policy.
+  Only RIPE NCC can delete an object that has a RIPE NCC maintainer, or change its org attribute.
 ---
 
 # ripe_aut_num (Resource)
 
 Manages an `aut-num` object. It describes an autonomous system (AS) and its routing policy.
+
+Only RIPE NCC can delete an object that has a RIPE NCC maintainer, or change its `org` attribute.
 
 ## Example Usage
 
@@ -38,7 +41,7 @@ resource "ripe_aut_num" "example" {
 
 ### Optional
 
-- `abuse_c` (String) The RIPE attribute `abuse-c`.
+- `abuse_c` (String) The RIPE attribute `abuse-c`. It must name a `role` that has `abuse_mailbox`.
 - `default` (List of String) The RIPE attribute `default`. The provider keeps the order of the items.
 - `descr` (List of String) The RIPE attribute `descr`. The provider keeps the order of the items.
 - `export` (List of String) The RIPE attribute `export`. The provider keeps the order of the items.
@@ -49,12 +52,12 @@ resource "ripe_aut_num" "example" {
 - `mp_default` (List of String) The RIPE attribute `mp-default`. The provider keeps the order of the items.
 - `mp_export` (List of String) The RIPE attribute `mp-export`. The provider keeps the order of the items.
 - `mp_import` (List of String) The RIPE attribute `mp-import`. The provider keeps the order of the items.
-- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items.
-- `org` (String) The RIPE attribute `org`.
+- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items. RIPE sends an e-mail to this address on each change of the object.
+- `org` (String) The RIPE attribute `org`. Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.
 - `remarks` (List of String) The RIPE attribute `remarks`. The provider keeps the order of the items.
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object.
-- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`.
-- `status` (String) The RIPE attribute `status`. If you do not set it, the server sets it.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object.
+- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. Only RIPE NCC sets this attribute.
+- `status` (String) The RIPE attribute `status`. If you do not set it, the server sets it. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.
 
 ### Read-Only
 

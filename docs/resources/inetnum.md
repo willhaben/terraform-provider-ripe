@@ -4,11 +4,14 @@ page_title: "ripe_inetnum Resource - ripe"
 subcategory: ""
 description: |-
   Manages an inetnum object. It describes a range of IPv4 addresses and its assignment status.
+  Only RIPE NCC can delete an object that has a RIPE NCC maintainer, or change its org attribute.
 ---
 
 # ripe_inetnum (Resource)
 
 Manages an `inetnum` object. It describes a range of IPv4 addresses and its assignment status.
+
+Only RIPE NCC can delete an object that has a RIPE NCC maintainer, or change its `org` attribute.
 
 ## Example Usage
 
@@ -32,15 +35,15 @@ resource "ripe_inetnum" "example" {
 
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The provider keeps the order of the items.
 - `country` (List of String) The RIPE attribute `country`. The provider keeps the order of the items.
-- `inetnum` (String) The RIPE attribute `inetnum`. This attribute is part of the primary key. A change replaces the object.
+- `inetnum` (String) The RIPE attribute `inetnum`. This attribute is part of the primary key. A change replaces the object. Write the key as RIPE stores it, for example `192.0.2.0 - 192.0.2.255`. A prefix in the configuration plans a replace after an import.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The provider keeps the order of the items.
 - `netname` (String) The RIPE attribute `netname`.
-- `status` (String) The RIPE attribute `status`.
+- `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The provider keeps the order of the items.
 
 ### Optional
 
-- `abuse_c` (String) The RIPE attribute `abuse-c`.
+- `abuse_c` (String) The RIPE attribute `abuse-c`. It must name a `role` that has `abuse_mailbox`.
 - `assignment_size` (String) The RIPE attribute `assignment-size`.
 - `descr` (List of String) The RIPE attribute `descr`. The provider keeps the order of the items.
 - `geofeed` (String) The RIPE attribute `geofeed`.
@@ -50,12 +53,12 @@ resource "ripe_inetnum" "example" {
 - `mnt_irt` (List of String) The RIPE attribute `mnt-irt`. The provider keeps the order of the items.
 - `mnt_lower` (List of String) The RIPE attribute `mnt-lower`. The provider keeps the order of the items.
 - `mnt_routes` (List of String) The RIPE attribute `mnt-routes`. The provider keeps the order of the items.
-- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items.
-- `org` (String) The RIPE attribute `org`.
+- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items. RIPE sends an e-mail to this address on each change of the object.
+- `org` (String) The RIPE attribute `org`. Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.
 - `prefixlen` (String) The RIPE attribute `prefixlen`.
 - `remarks` (List of String) The RIPE attribute `remarks`. The provider keeps the order of the items.
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object.
-- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object.
+- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. Only RIPE NCC sets this attribute.
 
 ### Read-Only
 

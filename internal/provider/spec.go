@@ -36,6 +36,8 @@ type AttrSpec struct {
 	CaseSensitive bool
 	// TrailingDot is true when RIPE removes the trailing dot of the host name in the value. Overrides set it.
 	TrailingDot bool
+	// Note is extra text for the attribute description. Overrides set it.
+	Note string
 }
 
 // ObjectSpec describes one RIPE object type.
@@ -48,6 +50,10 @@ type ObjectSpec struct {
 	Description string
 	// Attrs are the attributes in template order. The provider writes them in this order.
 	Attrs []AttrSpec
+	// Notes is extra text for the resource description. Overrides set it.
+	Notes string
+	// DataNotes is extra text for the data source description. Overrides set it.
+	DataNotes string
 	// Rules check the configuration at plan time. Overrides set them.
 	Rules []objectRule
 }
@@ -103,6 +109,9 @@ func (s ObjectSpec) buildSchema() schema.Schema {
 	if desc == "" {
 		desc = fmt.Sprintf("Manages a RIPE Database `%s` object.", s.RipeType)
 	}
+	if s.Notes != "" {
+		desc += "\n\n" + s.Notes
+	}
 	return schema.Schema{
 		Description: desc,
 		Attributes:  attrs,
@@ -154,7 +163,7 @@ func attrSchema(a AttrSpec) schema.Attribute {
 func attrDescription(a AttrSpec) string {
 	switch a.RipeName {
 	case sourceAttr:
-		return "The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object."
+		return "The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object."
 	case createdAttr:
 		return "The time when the server made the object. The server sets this value."
 	case lastModifiedAttr:
@@ -169,15 +178,26 @@ func attrDescription(a AttrSpec) string {
 	}
 	switch {
 	case a.AutoKey && a.Required:
-		d += " Set it to `AUTO-1` for an X.509 certificate, and the server makes the key `X509-<n>`. Then the `id` attribute holds the key from the server. For a PGP key, set `PGPKEY-<id>`."
+		d += " For a PGP key, set `PGPKEY-<id>`. For an X.509 certificate, set `AUTO-1`, and the server makes the key `X509-<n>`. Then the `id` attribute holds the key from the server, and the state keeps `AUTO-1`."
 	case a.AutoKey:
-		d += " Set it to `AUTO-1`, or do not set it, and the server makes the key. Then the `id` attribute holds the key from the server."
+		d += " Do not set it, and the server makes the key. Then the `id` attribute holds the key from the server. Use `id` in references. If you set `AUTO-1` in the configuration, the state keeps `AUTO-1` and not the real key, so a reference to this attribute does not give the real key." + autoInitialsNote(a)
 	case a.WriteOnly:
-		d += fmt.Sprintf(" Use it for values that are not secret, for example `SSO <email>` or `PGPKEY-<id>`. Put secret values in `%s`. Set at least one of the two. The provider does not read this value from the server, because the server filters it.", a.TfName+writeOnlySuffix)
+		d += fmt.Sprintf(" Use it for values that are not secret, for example `SSO <email>` or `PGPKEY-<id>`. Put secret values in `%s`. Set at least one of the two. The provider does not read this value from the server, because the server filters it without a matching API key.", a.TfName+writeOnlySuffix)
 	case a.ComputedOnly:
 		d += " The server sets this value."
 	case a.Computed:
 		d += " If you do not set it, the server sets it."
 	}
+	if a.Note != "" {
+		d += " " + a.Note
+	}
 	return d
+}
+
+// autoInitialsNote explains the letters after AUTO-1 for a nic-hdl.
+func autoInitialsNote(a AttrSpec) string {
+	if a.RipeName != "nic-hdl" {
+		return ""
+	}
+	return " If you set `AUTO-1XY`, the server makes a handle with the initials `XY`."
 }

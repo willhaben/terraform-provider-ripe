@@ -31,11 +31,11 @@ output "aut_num_id" {
 
 ### Optional
 
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A data source can also read the read-only GRS sources.
 
 ### Read-Only
 
-- `abuse_c` (String) The RIPE attribute `abuse-c`.
+- `abuse_c` (String) The RIPE attribute `abuse-c`. It must name a `role` that has `abuse_mailbox`.
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The items have the order of the API.
 - `as_name` (String) The RIPE attribute `as-name`.
 - `created` (String) The time when the server made the object.
@@ -52,9 +52,9 @@ output "aut_num_id" {
 - `mp_default` (List of String) The RIPE attribute `mp-default`. The items have the order of the API.
 - `mp_export` (List of String) The RIPE attribute `mp-export`. The items have the order of the API.
 - `mp_import` (List of String) The RIPE attribute `mp-import`. The items have the order of the API.
-- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API.
-- `org` (String) The RIPE attribute `org`.
+- `notify` (List of String) The RIPE attribute `notify`. The items have the order of the API. RIPE sends an e-mail to this address on each change of the object.
+- `org` (String) The RIPE attribute `org`. Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.
 - `remarks` (List of String) The RIPE attribute `remarks`. The items have the order of the API.
-- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`.
-- `status` (String) The RIPE attribute `status`.
+- `sponsoring_org` (String) The RIPE attribute `sponsoring-org`. Only RIPE NCC sets this attribute.
+- `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The items have the order of the API.

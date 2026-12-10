@@ -4,11 +4,26 @@ page_title: "ripe_role Resource - ripe"
 subcategory: ""
 description: |-
   Manages a role object. It describes a group of people or a team that is a contact for other objects.
+  RIPE does not let you use the key of a deleted object again. The types person and role share one nic-hdl namespace. RIPE deletes this object when no other object references it for 90 days. After that, Terraform plans a create.
+  RIPE does not delete an object that another object references. A literal handle in a configuration gives Terraform no order for the destroy. Use a reference to this resource, or depends_on, in the objects that name it.
+  Each read of a person or role object counts against a daily limit of 1,000 for each IP address or account. At the limit, RIPE blocks all queries until midnight UTC. Each refresh and each data source is a read.
+  The attributes address, phone, fax_no and e_mail can hold personal data. The state stores them as plain strings.
+  You can make the first role and maintainer pair only together in the RIPE web UI.
 ---
 
 # ripe_role (Resource)
 
 Manages a `role` object. It describes a group of people or a team that is a contact for other objects.
+
+RIPE does not let you use the key of a deleted object again. The types `person` and `role` share one `nic-hdl` namespace. RIPE deletes this object when no other object references it for 90 days. After that, Terraform plans a create.
+
+RIPE does not delete an object that another object references. A literal handle in a configuration gives Terraform no order for the destroy. Use a reference to this resource, or `depends_on`, in the objects that name it.
+
+Each read of a `person` or `role` object counts against a daily limit of 1,000 for each IP address or account. At the limit, RIPE blocks all queries until midnight UTC. Each refresh and each data source is a read.
+
+The attributes `address`, `phone`, `fax_no` and `e_mail` can hold personal data. The state stores them as plain strings.
+
+You can make the first role and maintainer pair only together in the RIPE web UI.
 
 ## Example Usage
 
@@ -36,17 +51,17 @@ resource "ripe_role" "example" {
 ### Optional
 
 - `abuse_mailbox` (String) The RIPE attribute `abuse-mailbox`.
-- `address` (List of String) The RIPE attribute `address`. The provider keeps the order of the items.
+- `address` (List of String) The RIPE attribute `address`. The provider keeps the order of the items. RIPE accepts only latin-1 characters.
 - `admin_c` (List of String) The RIPE attribute `admin-c`. The provider keeps the order of the items.
 - `contact` (List of String) The RIPE attribute `contact`. The provider keeps the order of the items.
 - `fax_no` (List of String) The RIPE attribute `fax-no`. The provider keeps the order of the items.
 - `mnt_ref` (List of String) The RIPE attribute `mnt-ref`. The provider keeps the order of the items.
-- `nic_hdl` (String) The RIPE attribute `nic-hdl`. This attribute is part of the primary key. A change replaces the object. Set it to `AUTO-1`, or do not set it, and the server makes the key. Then the `id` attribute holds the key from the server.
-- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items.
+- `nic_hdl` (String) The RIPE attribute `nic-hdl`. This attribute is part of the primary key. A change replaces the object. Do not set it, and the server makes the key. Then the `id` attribute holds the key from the server. Use `id` in references. If you set `AUTO-1` in the configuration, the state keeps `AUTO-1` and not the real key, so a reference to this attribute does not give the real key. If you set `AUTO-1XY`, the server makes a handle with the initials `XY`.
+- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The provider keeps the order of the items.
 - `phone` (List of String) The RIPE attribute `phone`. The provider keeps the order of the items.
 - `remarks` (List of String) The RIPE attribute `remarks`. The provider keeps the order of the items.
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The provider keeps the order of the items.
 
 ### Read-Only

@@ -57,7 +57,83 @@ var descriptions = map[string]string{
 	"mntner":       "Manages a `mntner` object. It describes a maintainer that holds the authentication data for other objects.",
 	"organisation": "Manages an `organisation` object. It describes an organisation that holds resources or has a relation to them.",
 	"irt":          "Manages an `irt` object. It describes an incident response team that handles security reports.",
-	"key-cert":     "Manages a `key-cert` object. It stores a public PGP or X.509 key that maintainers can use for authentication.",
+	"key-cert":     "Manages a `key-cert` object. It stores a public PGP or X.509 key in the RIPE Database.",
+}
+
+const (
+	noteHandleReuse  = "RIPE does not let you use the key of a deleted object again. The types `person` and `role` share one `nic-hdl` namespace."
+	noteUnreferenced = "RIPE deletes this object when no other object references it for 90 days. After that, Terraform plans a create."
+	noteReferenced   = "RIPE does not delete an object that another object references. A literal handle in a configuration gives Terraform no order for the destroy. Use a reference to this resource, or `depends_on`, in the objects that name it."
+	noteReadLimit    = "Each read of a `person` or `role` object counts against a daily limit of 1,000 for each IP address or account. At the limit, RIPE blocks all queries until midnight UTC. Each refresh and each data source is a read."
+	noteNCC          = "Only RIPE NCC can delete an object that has a RIPE NCC maintainer, or change its `org` attribute."
+)
+
+// notePersonalData names the attributes of a type that hold personal data.
+func notePersonalData(attrs string) string {
+	return "The attributes " + attrs + " can hold personal data. The state stores them as plain strings."
+}
+
+// resourceNotes are extra paragraphs of the resource descriptions.
+var resourceNotes = map[string]string{
+	"person":       noteHandleReuse + " " + noteUnreferenced + "\n\n" + noteReferenced + "\n\n" + noteReadLimit + "\n\n" + notePersonalData("`address`, `phone`, `fax_no` and `e_mail`"),
+	"role":         noteHandleReuse + " " + noteUnreferenced + "\n\n" + noteReferenced + "\n\n" + noteReadLimit + "\n\n" + notePersonalData("`address`, `phone`, `fax_no` and `e_mail`") + "\n\nYou can make the first role and maintainer pair only together in the RIPE web UI.",
+	"mntner":       noteUnreferenced + "\n\n" + noteReferenced + "\n\nYou can make the first role and maintainer pair only together in the RIPE web UI. Each change of the object sends e-mail to `notify` and `mnt_nfy`.",
+	"organisation": noteHandleReuse + " " + noteUnreferenced + "\n\n" + noteReferenced + "\n\n" + notePersonalData("`address`, `phone`, `fax_no` and `e_mail`"),
+	"irt":          noteReferenced + "\n\n" + notePersonalData("`address`, `phone`, `fax_no` and `e_mail`"),
+	"key-cert":     "The provider does not use the key to authenticate. The RIPE REST API accepts only API keys, and it does not accept PGP or X.509 signed updates. A `PGPKEY-<id>` line in `auth` of a maintainer has no integrity check, because RIPE does not test that the line names an existing key-cert. If you delete the key-cert, the maintainer cannot use this method any more.",
+	"domain":       "RIPE tests the name servers live. A create or an update fails when a name server does not answer correctly. A create also fails when a parent or a child domain exists. Make one object for each zone, for example with `for_each` over the zones. RIPE NCC can change `ds_rdata` outside Terraform with CDS updates.",
+	"as-set":       "A new `as-set` needs a hierarchical name, and its parent `aut-num` must exist.",
+	"aut-num":      noteNCC,
+	"inetnum":      noteNCC,
+	"inet6num":     noteNCC,
+}
+
+// dataNotes are extra paragraphs of the data source descriptions.
+var dataNotes = map[string]string{
+	"person":       noteReadLimit + "\n\n" + notePersonalData("`address`, `phone`, `fax_no` and `e_mail`"),
+	"role":         noteReadLimit + "\n\n" + notePersonalData("`address`, `phone`, `fax_no` and `e_mail`"),
+	"organisation": notePersonalData("`address`, `phone`, `fax_no` and `e_mail`"),
+	"irt":          notePersonalData("`address`, `phone`, `fax_no` and `e_mail`") + "\n\n" + noteAuthRead,
+	"mntner":       noteAuthRead,
+}
+
+const noteAuthRead = "An authenticated read returns the real `auth` lines of a maintainer that the API key authorises. The state then holds these lines, for example `SSO <email>`, as sensitive values. Without a matching key, RIPE filters the lines."
+
+// attrNotes are extra sentences of the attribute descriptions. A key has the form "attribute" for all types, or "type.attribute" for one type. A type key wins.
+var attrNotes = map[string]string{
+	"notify":                    "RIPE sends an e-mail to this address on each change of the object.",
+	"mntner.mnt-nfy":            "RIPE sends an e-mail to this address on each change of an object that this maintainer protects.",
+	"sponsoring-org":            "Only RIPE NCC sets this attribute.",
+	"aut-num.status":            "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.",
+	"inetnum.status":            "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.",
+	"inet6num.status":           "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.",
+	"organisation.org-type":     "Only RIPE NCC sets all values except `OTHER`.",
+	"organisation.organisation": "The key starts with `ORG-`. A new organisation needs the key `AUTO-1`.",
+	"organisation.org-name":     "RIPE accepts only ASCII characters.",
+	"organisation.reg-nr":       "RIPE accepts only latin-1 characters.",
+	"address":                   "RIPE accepts only latin-1 characters.",
+	"abuse-c":                   "It must name a `role` that has `abuse_mailbox`.",
+	"irt.irt":                   "The key starts with `IRT-`.",
+	"aut-num.org":               "Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.",
+	"inetnum.org":               "Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.",
+	"inet6num.org":              "Only RIPE NCC can change this attribute when the object has a RIPE NCC maintainer.",
+	"domain.nserver":            "RIPE tests the name server live.",
+	"domain.ds-rdata":           "RIPE NCC CDS updates can change this attribute outside Terraform.",
+	"inetnum.inetnum":           "Write the key as RIPE stores it, for example `192.0.2.0 - 192.0.2.255`. A prefix in the configuration plans a replace after an import.",
+	"inet6num.inet6num":         "Write the key in canonical form, as RIPE stores it. Another form plans a replace after an import.",
+	"as-set.as-set":             "The name needs an element that starts with `AS-`. A hierarchical name has elements that a colon separates, for example `AS64496:AS-EXAMPLE`.",
+	"route-set.route-set":       "The name needs an element that starts with `RS-`. A hierarchical name has elements that a colon separates.",
+	"rtr-set.rtr-set":           "The name needs an element that starts with `RTRS-`. A hierarchical name has elements that a colon separates.",
+	"peering-set.peering-set":   "The name needs an element that starts with `PRNG-`. A hierarchical name has elements that a colon separates.",
+	"filter-set.filter-set":     "The name needs an element that starts with `FLTR-`. A hierarchical name has elements that a colon separates.",
+}
+
+// attrNote returns the note of an attribute. The type key wins over the general key.
+func attrNote(ripeType, ripeName string) string {
+	if n, ok := attrNotes[ripeType+"."+ripeName]; ok {
+		return n
+	}
+	return attrNotes[ripeName]
 }
 
 // caseSensitiveAttrs are free-text RIPE attributes (Appendix A of the RIPE Database documentation). The drift check keeps the case of their values.
@@ -86,11 +162,14 @@ func applyOverrides(spec ObjectSpec) ObjectSpec {
 	o := overrides[spec.RipeType]
 	out := spec
 	out.Description = descriptions[spec.RipeType]
+	out.Notes = resourceNotes[spec.RipeType]
+	out.DataNotes = dataNotes[spec.RipeType]
 	out.Attrs = slices.Clone(spec.Attrs)
 	for i := range out.Attrs {
 		a := &out.Attrs[i]
 		a.CaseSensitive = slices.Contains(caseSensitiveAttrs, a.RipeName)
 		a.TrailingDot = slices.Contains(trailingDotAttrs, a.RipeName)
+		a.Note = attrNote(spec.RipeType, a.RipeName)
 		switch {
 		case a.RipeName == sourceAttr:
 			// The template says MANDATORY, but the provider setting gives the default.

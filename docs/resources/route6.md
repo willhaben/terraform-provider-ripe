@@ -42,12 +42,12 @@ resource "ripe_route6" "example" {
 - `member_of` (List of String) The RIPE attribute `member-of`. The provider keeps the order of the items.
 - `mnt_lower` (List of String) The RIPE attribute `mnt-lower`. The provider keeps the order of the items.
 - `mnt_routes` (List of String) The RIPE attribute `mnt-routes`. The provider keeps the order of the items.
-- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items.
+- `notify` (List of String) The RIPE attribute `notify`. The provider keeps the order of the items. RIPE sends an e-mail to this address on each change of the object.
 - `org` (List of String) The RIPE attribute `org`. The provider keeps the order of the items.
 - `ping_hdl` (List of String) The RIPE attribute `ping-hdl`. The provider keeps the order of the items.
 - `pingable` (List of String) The RIPE attribute `pingable`. The provider keeps the order of the items.
 - `remarks` (List of String) The RIPE attribute `remarks`. The provider keeps the order of the items.
-- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. A change replaces the object.
+- `source` (String) The RIPE Database source of the object, for example `RIPE` or `TEST`. If you do not set it, the provider uses its `default_source` setting. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only. A change replaces the object.
 
 ### Read-Only
 

@@ -114,6 +114,52 @@ resource "ripe_mntner" "test" {
 	})
 }
 
+// TestAccMntnerDataSourceAuth checks that a read with the API key returns the real auth line, not the filtered one.
+func TestAccMntnerDataSourceAuth(t *testing.T) {
+	n := newAccNames()
+	config := accMntnerConfig(n) + `
+data "ripe_mntner" "read" {
+  mntner     = ripe_mntner.test.mntner
+  depends_on = [ripe_mntner.test]
+}
+`
+	const name = "data.ripe_mntner.read"
+	want := os.Getenv(envTestAuth)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { accPreCheck(t) },
+		ProtoV6ProviderFactories: accFactories(),
+		TerraformVersionChecks:   writeOnlyChecks,
+		CheckDestroy:             accCheckDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(name, "source", accSource),
+					// The check functions report only the attribute key, never the value.
+					resource.TestCheckResourceAttrWith(name, "auth.0", func(got string) error {
+						if got != want {
+							return fmt.Errorf("auth.0 differs from the configured auth line")
+						}
+						return nil
+					}),
+					resource.TestCheckResourceAttrWith(name, "auth.0", func(got string) error {
+						if strings.Contains(got, "Filtered") {
+							return fmt.Errorf("auth.0 is filtered")
+						}
+						return nil
+					}),
+					resource.TestCheckResourceAttrWith(name, "source", func(got string) error {
+						if strings.Contains(got, "Filtered") {
+							return fmt.Errorf("source has the Filtered comment")
+						}
+						return nil
+					}),
+				),
+			},
+		},
+	})
+}
+
 func TestAccPerson(t *testing.T) {
 	n := newAccNames()
 	config := func(phone, remark string) string {

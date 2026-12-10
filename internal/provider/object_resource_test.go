@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -400,6 +401,48 @@ func TestResourceMntnerWriteOnlyAuth(t *testing.T) {
 	})
 }
 
+// TestResourceNoOpUpdateKeepsLastModified checks that a PUT with no change leaves last_modified as it was, as RIPE does.
+func TestResourceNoOpUpdateKeepsLastModified(t *testing.T) {
+	f := newFakeRIPE(t)
+	const name = "ripe_mntner.test"
+	var before string
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				Config: mntnerConfig("$1$salt$hash", 1),
+				Check: func(s *terraform.State) error {
+					before = s.RootModule().Resources[name].Primary.Attributes["last_modified"]
+					return nil
+				},
+			},
+			{
+				// The new version makes a PUT, but the object stays the same.
+				Config: mntnerConfig("$1$salt$hash", 2),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrWith(name, "last_modified", func(got string) error {
+						if got != before {
+							return fmt.Errorf("last_modified = %q after a PUT with no change, want %q", got, before)
+						}
+						return nil
+					}),
+					func(*terraform.State) error {
+						return checkStored(f, "mntner", "EXAMPLE-MNT", "last-modified", before)(nil)
+					},
+				),
+			},
+			{
+				Config:   mntnerConfig("$1$salt$hash", 2),
+				PlanOnly: true,
+			},
+		},
+	})
+}
+
 func TestResourceMntnerNeedsAuth(t *testing.T) {
 	f := newFakeRIPE(t)
 	resource.UnitTest(t, resource.TestCase{
@@ -779,4 +822,117 @@ resource "ripe_role" "test" {
 			ExpectError: regexp.MustCompile(`does not allow its reuse`),
 		}},
 	})
+}
+
+// seedObject stores an object through the fake API, with the reference checks off.
+// checkSeedsLeft fails unless the fake holds only the seeded objects after the destroy.
+func checkSeedsLeft(f *fakeRIPE, n int) resource.TestCheckFunc {
+	return func(*terraform.State) error {
+		if got := f.count(); got != n {
+			return fmt.Errorf("fake server has %d objects after destroy, want the %d seeded ones", got, n)
+		}
+		return nil
+	}
+}
+
+func seedObject(t *testing.T, f *fakeRIPE, objType, key string, attrs ...fakeAttr) {
+	t.Helper()
+	strict := f.strictRefs
+	f.strictRefs = false
+	defer func() { f.strictRefs = strict }()
+	if got := fakeRequest(t, f, http.MethodPost, "/"+fakeSource+"/"+objType+"?password=secret", attrs...); got != http.StatusOK {
+		t.Fatalf("seed %s %s: status %d", objType, key, got)
+	}
+}
+
+func seedMntner(t *testing.T, f *fakeRIPE, name string) {
+	t.Helper()
+	seedObject(t, f, "mntner", name,
+		fakeAttr{Name: "mntner", Value: name}, fakeAttr{Name: "admin-c", Value: "SEED-TEST"}, fakeAttr{Name: "upd-to", Value: "noc@example.net"},
+		fakeAttr{Name: "auth", Value: "SSO noc@example.net"}, fakeAttr{Name: "mnt-by", Value: name}, fakeAttr{Name: "source", Value: fakeSource})
+}
+
+func autNumAttrs(asn, admin string) []fakeAttr {
+	return []fakeAttr{
+		{Name: "aut-num", Value: asn}, {Name: "as-name", Value: "SEED-AS"}, {Name: "admin-c", Value: admin},
+		{Name: "tech-c", Value: admin}, {Name: "mnt-by", Value: "TEST-MNT"}, {Name: "source", Value: fakeSource},
+	}
+}
+
+// TestResourceReferenceMustExist checks that a reference to a missing object fails with the attribute name.
+func TestResourceReferenceMustExist(t *testing.T) {
+	f := newFakeRIPE(t)
+	f.strictRefs = true
+	seedMntner(t, f, "TEST-MNT")
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkSeedsLeft(f, 1),
+		Steps: []resource.TestStep{
+			{
+				Config: autNumConfig("EXAMPLE-AS", "one"),
+				// The terminal wraps the text, so the pattern allows any white space.
+				ExpectError: regexp.MustCompile(`(?s)admin-c:\s+Unknown\s+object\s+referenced\s+FK1-TEST`),
+			},
+		},
+	})
+}
+
+// TestResourceDeleteReferencedObject checks that RIPE refuses to delete an object that another object references.
+func TestResourceDeleteReferencedObject(t *testing.T) {
+	f := newFakeRIPE(t)
+	f.strictRefs = true
+	seedMntner(t, f, "TEST-MNT")
+	const config = `
+resource "ripe_person" "test" {
+  person  = "John Doe"
+  address = ["Street 1"]
+  phone   = ["+43 1 234 5678"]
+  e_mail  = ["john@example.net"]
+  nic_hdl = "FK2-TEST"
+  mnt_by  = ["TEST-MNT"]
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkSeedsLeft(f, 1),
+		Steps: []resource.TestStep{
+			{Config: config},
+			{
+				// Another object, made outside Terraform, references the person.
+				PreConfig:   func() { seedObject(t, f, "aut-num", "AS64999", autNumAttrs("AS64999", "FK2-TEST")...) },
+				Config:      config,
+				Destroy:     true,
+				ExpectError: regexp.MustCompile(`(?s)Cannot\s+delete.*referenced\s+from\s+other\s+objects`),
+			},
+			{
+				PreConfig: func() { f.remove("aut-num", "AS64999") },
+				Config:    config,
+				PlanOnly:  true,
+			},
+		},
+	})
+}
+
+// TestFakeReferenceRules checks the reference rules of the fake: an aut-num can be deleted while others reference it, and a person cannot.
+func TestFakeReferenceRules(t *testing.T) {
+	f := newFakeRIPE(t)
+	seedMntner(t, f, "TEST-MNT")
+	seedObject(t, f, "person", "FK3-TEST", personAttrs("FK3-TEST")...)
+	seedObject(t, f, "aut-num", "AS64998", autNumAttrs("AS64998", "FK3-TEST")...)
+	f.strictRefs = true
+	const reason = "?password=secret&reason=test"
+	if got := fakeRequest(t, f, http.MethodDelete, "/"+fakeSource+"/person/fk3-test"+reason); got != http.StatusBadRequest {
+		t.Errorf("delete of a referenced person: status %d, want 400", got)
+	}
+	// An update with a missing reference fails.
+	if got := fakeRequest(t, f, http.MethodPut, "/"+fakeSource+"/aut-num/AS64998?password=secret", autNumAttrs("AS64998", "NOPE-TEST")...); got != http.StatusBadRequest {
+		t.Errorf("update with a missing reference: status %d, want 400", got)
+	}
+	// RIPE exempts an aut-num, and then nothing references the person.
+	if got := fakeRequest(t, f, http.MethodDelete, "/"+fakeSource+"/aut-num/AS64998"+reason); got != http.StatusOK {
+		t.Errorf("delete of an aut-num: status %d, want 200", got)
+	}
+	if got := fakeRequest(t, f, http.MethodDelete, "/"+fakeSource+"/person/FK3-TEST"+reason); got != http.StatusOK {
+		t.Errorf("delete of an unreferenced person: status %d, want 200", got)
+	}
 }

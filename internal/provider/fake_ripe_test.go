@@ -68,9 +68,13 @@ type fakeError struct {
 }
 
 type fakeMessage struct {
-	Severity string `json:"severity"`
-	Text     string `json:"text"`
-	Args     []struct {
+	Severity  string `json:"severity"`
+	Text      string `json:"text"`
+	Attribute *struct {
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	} `json:"attribute,omitempty"`
+	Args []struct {
 		Value string `json:"value"`
 	} `json:"args"`
 }
@@ -89,6 +93,8 @@ type fakeRIPE struct {
 	echoPassword bool
 	// unmatchedKey makes the fake filter mntner and irt objects on read, as RIPE does for an API key that does not match.
 	unmatchedKey bool
+	// strictRefs makes the fake check references like RIPE: a reference must name an existing object, and an object that others reference cannot be deleted.
+	strictRefs bool
 	// lag is the number of GET requests that answer 404 for a new object, as RIPE does for up to 10 seconds after a write.
 	lag int
 	// hidden counts the GET requests that still answer 404 for each stored key.
@@ -203,6 +209,83 @@ func writeFakeError(w http.ResponseWriter, status int, text string, args ...stri
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.MarshalWrite(w, body)
+}
+
+// writeFakeAttrError writes an error message that names the attribute and its value.
+func writeFakeAttrError(w http.ResponseWriter, status int, attrName, attrValue, text string, args ...string) {
+	var body fakeError
+	m := fakeMessage{Severity: "Error", Text: text}
+	m.Attribute = &struct {
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	}{attrName, attrValue}
+	for _, a := range args {
+		m.Args = append(m.Args, struct {
+			Value string `json:"value"`
+		}{a})
+	}
+	body.ErrorMessages.ErrorMessage = []fakeMessage{m}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.MarshalWrite(w, body)
+}
+
+// fakeRefTargets lists the object types that an attribute can reference. It is a subset of the RIPE rules.
+var fakeRefTargets = map[string][]string{
+	"mnt-by":      {"mntner"},
+	"mnt-lower":   {"mntner"},
+	"mnt-routes":  {"mntner"},
+	"mnt-domains": {"mntner"},
+	"mnt-ref":     {"mntner"},
+	"admin-c":     {"person", "role"},
+	"tech-c":      {"person", "role"},
+	"zone-c":      {"person", "role"},
+	"abuse-c":     {"role", "person"},
+	"org":         {"organisation"},
+}
+
+// refKey returns the object key that a reference value names. A mnt-routes value can have a list of prefixes after the key.
+func refKey(value string) string {
+	key, _, _ := strings.Cut(strings.TrimSpace(value), " ")
+	return key
+}
+
+// missingRef returns the first reference that names no object. The object itself counts as existing. The caller holds the lock.
+func (f *fakeRIPE) missingRef(source string, spec ObjectSpec, attrs []ripe.Attribute) (name, value string) {
+	own := f.keyOf(spec, attrs)
+	for _, a := range attrs {
+		targets, ok := fakeRefTargets[a.Name]
+		if !ok || a.Value == "" {
+			continue
+		}
+		key := refKey(a.Value)
+		if slices.Contains(targets, spec.RipeType) && strings.EqualFold(key, own) {
+			continue
+		}
+		if !slices.ContainsFunc(targets, func(t string) bool { _, found := f.objects[storeKey(source, t, key)]; return found }) {
+			return a.Name, key
+		}
+	}
+	return "", ""
+}
+
+// isReferenced reports whether another object references the object. An aut-num is exempt. The caller holds the lock.
+func (f *fakeRIPE) isReferenced(source, objType, key string) bool {
+	if objType == "aut-num" {
+		return false
+	}
+	self := storeKey(source, objType, key)
+	for k, attrs := range f.objects {
+		if k == self || !strings.HasPrefix(k, source+" ") {
+			continue
+		}
+		for _, a := range attrs {
+			if targets, ok := fakeRefTargets[a.Name]; ok && slices.Contains(targets, objType) && strings.EqualFold(refKey(a.Value), key) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (f *fakeRIPE) checkRequest(w http.ResponseWriter, r *http.Request, write bool) (ObjectSpec, bool) {
@@ -383,6 +466,13 @@ func (f *fakeRIPE) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	attrs = f.finish(spec, attrs, "")
+	if f.strictRefs {
+		if name, value := f.missingRef(r.PathValue("source"), spec, attrs); name != "" {
+			f.mu.Unlock()
+			writeFakeAttrError(w, http.StatusBadRequest, name, value, "Unknown object referenced %s", value)
+			return
+		}
+	}
 	k := storeKey(r.PathValue("source"), spec.RipeType, f.keyOf(spec, attrs))
 	_, exists := f.objects[k]
 	reuseKey := fakeReuseKey(r.PathValue("source"), spec.RipeType, f.keyOf(spec, attrs))
@@ -462,6 +552,17 @@ func (f *fakeRIPE) handleUpdate(w http.ResponseWriter, r *http.Request) {
 			writeFakeError(w, http.StatusBadRequest, "Primary key %s does not match the object", key)
 			return
 		}
+		if f.strictRefs {
+			if name, value := f.missingRef(r.PathValue("source"), spec, attrs); name != "" {
+				f.mu.Unlock()
+				writeFakeAttrError(w, http.StatusBadRequest, name, value, "Unknown object referenced %s", value)
+				return
+			}
+		}
+		if sameExceptStamp(old, attrs) {
+			// RIPE does not change an object, and so not last-modified, for a PUT with no change.
+			attrs = old
+		}
 		f.objects[storeKey(r.PathValue("source"), spec.RipeType, key)] = attrs
 	}
 	f.mu.Unlock()
@@ -484,6 +585,13 @@ func (f *fakeRIPE) handleDelete(w http.ResponseWriter, r *http.Request) {
 	k := storeKey(r.PathValue("source"), spec.RipeType, r.PathValue("key"))
 	f.mu.Lock()
 	attrs, exists := f.objects[k]
+	if exists && f.strictRefs {
+		if f.isReferenced(r.PathValue("source"), spec.RipeType, r.PathValue("key")) {
+			f.mu.Unlock()
+			writeFakeError(w, http.StatusBadRequest, "Object [%s] %s is referenced from other objects", spec.RipeType, r.PathValue("key"))
+			return
+		}
+	}
 	delete(f.objects, k)
 	f.mu.Unlock()
 	if !exists {
@@ -491,6 +599,14 @@ func (f *fakeRIPE) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.writeObject(w, r.PathValue("source"), spec, attrs, false)
+}
+
+// sameExceptStamp reports whether two stored objects differ only in last-modified.
+func sameExceptStamp(a, b []ripe.Attribute) bool {
+	strip := func(in []ripe.Attribute) []ripe.Attribute {
+		return slices.DeleteFunc(slices.Clone(in), func(x ripe.Attribute) bool { return x.Name == lastModifiedAttr })
+	}
+	return slices.Equal(strip(a), strip(b))
 }
 
 // fakeASZeros matches an AS number with leading zeros: AS (group 1), the zeros (group 2) and the number (group 3).

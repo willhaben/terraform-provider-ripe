@@ -93,7 +93,7 @@ import {
 }
 ```
 
-Run the script once for each object type, and write the output to a `.tf` file, for example `imports.tf`. The script waits one second between two pages, to be kind to the public service.
+Run the script once for each object type, and write the output to a `.tf` file, for example `imports.tf`. The script waits one second between two pages, to protect the public service.
 
 To find ROAs, list them with the RPKI Management API. Use the key from the LIR Portal. The API answers with a JSON array. This command prints one `import` block for each ROA. If you set `rpki_endpoint`, use that URL in place of the production URL.
 
@@ -130,9 +130,9 @@ terraform import ripe_route.example '192.0.2.0/24AS64496'
 
 ## Known problems
 
-RIPE stores some keys in its own form. An import stores the key as RIPE returns it, for example `192.0.2.0 - 192.0.2.255` for an `inetnum`, or the canonical form for an `inet6num`. Write the key in the configuration in this form. If you do not, the first plan after the import shows a replace.
+RIPE stores some keys in its own form, and its keys have no case. An import stores the key as RIPE returns it, for example `192.0.2.0 - 192.0.2.255` for an `inetnum`, or the canonical form for an `inet6num`. Write the key in the configuration in this form. If you do not, the first plan after the import shows a replace.
 
-The import does not read `auth`. The provider keeps `auth` from the state, and the state has none after an import. After the import of a `ripe_mntner` or `ripe_irt`, the plan fails with the error that `auth` is mandatory. You must add the attribute by hand. Use `auth` for lines that are not secret, for example `SSO <email>`. Use the write-only attribute `auth_wo` for lines that must stay out of the state. If you set `auth_wo`, also set `auth_wo_version`. The provider keeps `auth` from the state and never compares it with the answer of the API. An update replaces the full object. So list every `auth` line that the object must keep.
+The import does not read `auth`, and Terraform shows a warning. The state has no `auth` after an import. After the import of a `ripe_mntner` or `ripe_irt`, the plan fails with the error that `auth` is mandatory. You must add the attribute by hand. Use `auth` for lines that are not secret, for example `SSO <email>`. Use the write-only attribute `auth_wo` for lines that must stay out of the state. If you set `auth_wo`, also set `auth_wo_version`. An update replaces the full object. So list every `auth` line that the object must keep.
 
 Do not use `AUTO-1` in the configuration of an imported `ripe_person`, `ripe_role` or `ripe_organisation`. After an import, the state has the real key. A configuration with `AUTO-1` plans a replace. Use the real key, for example `nic_hdl = "AA1-RIPE"`.
 

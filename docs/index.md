@@ -9,7 +9,7 @@ description: |-
 
 Manages objects in the RIPE Database. All settings are optional. Plan and validate need no credentials. Each credential can be an ephemeral value.
 
-The provider has one resource for each object type that users can change in the RIPE Database. Each resource has every attribute of the RIPE object template. The provider uses the RIPE RESTful API. It needs Terraform 1.11 or later.
+The provider has one resource and one data source for each object type that users can change in the RIPE Database. Each resource has every attribute of the RIPE object template. The data source `ripe_object` reads an object of any type. The resource `ripe_roa` manages RPKI ROAs. The provider uses the RIPE REST API. It needs Terraform 1.11 or later.
 
 ## Example usage
 
@@ -41,7 +41,7 @@ provider "ripe" {
 
 ## Authentication
 
-Use an API key. Plan, validate and read calls of public objects need no credentials. A create, update or delete call fails with an error when you set no API key.
+Use an API key. Plan, validate and read calls of public objects need no credentials. A create, update or delete call fails with an error that names the setting when you set no API key.
 
 Set `api_key` or the environment variable `RIPE_API_KEY`. The value is the Base64 string that RIPE shows when you make the key. The provider sends it with HTTP Basic authentication. The maintainer of each object must have an `auth` line `SSO <email>` for the RIPE NCC Access account of the key. An API key is valid for at most one year. You can limit a key to one maintainer. Make a new key before the old key expires.
 
@@ -84,21 +84,29 @@ After an import, the state has no `source`. The provider reads the object from `
 
 ## Object keys
 
-The `id` of a resource is the primary key as the RIPE API returns it. A `ripe_route` or `ripe_route6` has a key of two parts: the prefix and the origin AS, for example `192.0.2.0/24AS64496`. Use the `id` for import.
+The `id` of a resource is the primary key as the RIPE API returns it. RIPE keys have no case, so an import ID in the wrong case still works. A `ripe_route` or `ripe_route6` has a key of two parts: the prefix and the origin AS, for example `192.0.2.0/24AS64496`. Use the `id` for import.
 
 RIPE writes some keys in its own form. An `inetnum` prefix becomes a range such as `192.0.2.0 - 192.0.2.255`, and an `inet6num` gets the canonical form. An import stores the key in this form. Write the key in the configuration in the same form. If you do not, the first plan after the import shows a replace.
 
-For `ripe_person`, `ripe_role` and `ripe_organisation`, do not set the key attribute. Then the provider asks the server to make the key, and `id` holds it. Use `id` in references. If you set `nic_hdl = "AUTO-1"`, the state keeps `AUTO-1` and not the real key. The value `AUTO-1XY` gives the handle the initials `XY`. A configuration with `AUTO-1` plans a replace after an import. RIPE does not let you use a deleted `nic-hdl` or organisation ID again, and a `person` and a `role` share one `nic-hdl` namespace. A new `organisation` needs the key `AUTO-1`.
+For `ripe_person`, `ripe_role` and `ripe_organisation`, do not set the key attribute. Then the provider asks the server to make the key, and `id` holds it. Use `id` in references. If you set `nic_hdl = "AUTO-1"`, the state keeps `AUTO-1` and not the real key. The value `AUTO-1XY` gives the handle the initials `XY`. A configured `AUTO-n` stays in the state, and an update sends the `id` in its place. A configuration with `AUTO-1` plans a replace after an import. RIPE does not let you use a deleted `nic-hdl` or organisation ID again, and a `person` and a `role` share one `nic-hdl` namespace. A new `organisation` needs the key `AUTO-1`.
 
-Other keys follow RIPE name rules. An `irt` name starts with `IRT-`, and an organisation ID starts with `ORG-`. A set name needs an element with its type prefix: `AS-`, `RS-`, `RTRS-`, `PRNG-` or `FLTR-`. A hierarchical name such as `AS64496:AS-EXAMPLE` is allowed. A new `ripe_as_set` needs a hierarchical name, and its parent `aut-num` must exist. A `ripe_key_cert` has the key `PGPKEY-<id>`, or `AUTO-1` for an X.509 certificate.
+Other keys follow RIPE name rules. An `irt` name starts with `IRT-`, and an organisation ID starts with `ORG-`. A set name needs an element with its type prefix: `AS-`, `RS-`, `RTRS-`, `PRNG-` or `FLTR-`. A hierarchical name such as `AS64496:AS-EXAMPLE` is allowed. A new `ripe_as_set` needs a hierarchical name, and its parent `aut-num` must exist. A `ripe_key_cert` has the key `PGPKEY-<id>`, or `AUTO-1` for an X.509 certificate. For `AUTO-1`, RIPE makes the key `X509-<n>`, and `id` holds it.
 
 ## Values
 
-A `#` starts a comment in each value, and RIPE stores the comment apart from the value. RIPE removes comments from keys and from `source`. The attribute `org_name` accepts only ASCII characters. The attributes `address` and `reg_nr` accept only latin-1 characters. RIPE NCC sets most statuses of `inetnum`, `inet6num` and `aut-num`, all `org_type` values except `OTHER`, and `sponsoring_org`.
+A `#` starts a comment in each value, and RIPE stores the comment apart from the value. RIPE removes comments from keys and from `source`. The attribute `org_name` accepts only ASCII characters. The attributes `address` and `reg_nr` accept only latin-1 characters. RIPE NCC sets most statuses of `inetnum`, `inet6num` and `aut-num`, all `org_type` values except `OTHER`, and `sponsoring_org`. The attributes `sponsoring_org` and the `status` of `ripe_aut_num` are computed only, and a configuration cannot set them. A change of `status` or `assignment_size` of a `ripe_inet6num` replaces the object.
+
+In an attribute that RIPE splits at commas, for example `mnt_by` or `admin_c`, put each value in its own item. The plan rejects an item such as `"A-MNT, B-MNT"`. Free text such as `remarks` keeps its commas. The refresh ignores the RIPE conversions of a value (NFC form, soft hyphen, non-break space), but it shows a change of case in free text.
 
 Objects with personal data are `ripe_person`, `ripe_role`, `ripe_organisation` and `ripe_irt`. The state holds `address`, `phone` and `e_mail` of these objects as plain strings. Protect the state.
 
 A data source of `ripe_mntner` or `ripe_irt` reads real `auth` lines when the API key authorises the maintainer. The state then holds these lines as sensitive values.
+
+## Checks and warnings
+
+The plan checks stable RIPE rules before the apply. Examples are the two-letter `country`, one of `filter` and `mp_filter` in a `ripe_filter_set`, and the type element in a set name. These checks need no call to RIPE. RIPE can still reject a value at apply. The provider shows each RIPE warning as a Terraform warning, also when the call succeeds.
+
+The provider does not retry a create after a connection error or a 5xx answer, because RIPE can finish the create anyway. In that case, import the object. RIPE can need up to 10 seconds to show a new object. So a refresh in the first 15 seconds after a create looks again once per second before it treats a 404 as a delete.
 
 ## Dependencies and delete
 

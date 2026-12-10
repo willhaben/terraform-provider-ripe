@@ -48,6 +48,8 @@ type ObjectSpec struct {
 	Description string
 	// Attrs are the attributes in template order. The provider writes them in this order.
 	Attrs []AttrSpec
+	// Rules check the configuration at plan time. Overrides set them.
+	Rules []objectRule
 }
 
 const (

@@ -73,7 +73,7 @@ func (r *objectResource) Configure(_ context.Context, req resource.ConfigureRequ
 	r.data = data
 }
 
-// ValidateConfig makes sure that each write-only attribute pair has at least one value. Unknown values pass.
+// ValidateConfig makes sure that each write-only attribute pair has at least one value, and it checks the RIPE rules of the type. Unknown values pass.
 func (r *objectResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	for _, a := range r.spec.Attrs {
 		if !a.WriteOnly {
@@ -93,6 +93,7 @@ func (r *objectResource) ValidateConfig(ctx context.Context, req resource.Valida
 				fmt.Sprintf("The RIPE attribute %q is mandatory. Set at least one value in %q or %q.", a.RipeName, a.TfName, a.TfName+writeOnlySuffix))
 		}
 	}
+	resp.Diagnostics.Append(checkRules(ctx, req.Config, r.spec)...)
 }
 
 // ModifyPlan sets the provider source on create when the configuration does not set it.

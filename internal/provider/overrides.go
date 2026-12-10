@@ -12,6 +12,30 @@ type typeOverride struct {
 	writeOnly []string
 	// computedOnly attributes are GENERATED, and the user cannot set them.
 	computedOnly []string
+	// valueChecks check each value of the attribute with the RIPE name.
+	valueChecks map[string]valueCheck
+	// rules are checks that need more than one attribute. They get the spec, to find the key attribute.
+	rules []func(spec ObjectSpec) objectRule
+}
+
+// attrChecks check the values of each attribute with the RIPE name, in all object types.
+var attrChecks = map[string]valueCheck{
+	"country":  twoLetters("country code"),
+	"language": twoLetters("language code"),
+}
+
+// setPrefixes are the set name elements that RIPE needs in the name of each set type.
+var setPrefixes = map[string]string{
+	"as-set":      "AS-",
+	"route-set":   "RS-",
+	"rtr-set":     "RTRS-",
+	"peering-set": "PRNG-",
+	"filter-set":  "FLTR-",
+}
+
+// routeRanges checks holes and pingable against the route prefix, which is the first key attribute.
+func routeRanges(spec ObjectSpec) objectRule {
+	return routeRangeRule(spec.primaryKeyAttrs()[0].TfName)
 }
 
 // descriptions are the resource descriptions, one sentence for each object type.
@@ -45,7 +69,12 @@ var trailingDotAttrs = []string{"nserver"}
 
 var overrides = map[string]typeOverride{
 	"person":       {autoKeys: []string{"nic-hdl"}},
-	"role":         {autoKeys: []string{"nic-hdl"}},
+	"role":         {autoKeys: []string{"nic-hdl"}, rules: []func(ObjectSpec) objectRule{func(ObjectSpec) objectRule { return roleSelfContactRule }}},
+	"aut-num":      {valueChecks: map[string]valueCheck{"as-name": asNameCheck}},
+	"route":        {rules: []func(ObjectSpec) objectRule{routeRanges}},
+	"route6":       {rules: []func(ObjectSpec) objectRule{routeRanges}},
+	"filter-set":   {rules: []func(ObjectSpec) objectRule{func(ObjectSpec) objectRule { return exactlyOneRule("filter", "mp_filter") }}},
+	"peering-set":  {rules: []func(ObjectSpec) objectRule{func(ObjectSpec) objectRule { return exactlyOneRule("peering", "mp_peering") }}},
 	"organisation": {autoKeys: []string{"organisation"}},
 	"mntner":       {writeOnly: []string{"auth"}},
 	"irt":          {writeOnly: []string{"auth"}},
@@ -87,7 +116,28 @@ func applyOverrides(spec ObjectSpec) ObjectSpec {
 			a.WriteOnly = true
 		}
 	}
+	out.Rules = buildRules(out, o)
 	return out
+}
+
+// buildRules returns the plan-time rules of the type, in this order: value checks, set name, cross-attribute rules, empty strings.
+func buildRules(spec ObjectSpec, o typeOverride) []objectRule {
+	var rules []objectRule
+	for _, a := range spec.Attrs {
+		if check, ok := attrChecks[a.RipeName]; ok {
+			rules = append(rules, valueRule(a.TfName, check))
+		}
+		if check, ok := o.valueChecks[a.RipeName]; ok {
+			rules = append(rules, valueRule(a.TfName, check))
+		}
+		if prefix, ok := setPrefixes[spec.RipeType]; ok && a.PrimaryKey {
+			rules = append(rules, valueRule(a.TfName, setNameCheck(prefix)))
+		}
+	}
+	for _, mk := range o.rules {
+		rules = append(rules, mk(spec))
+	}
+	return append(rules, noEmptyStringRule(ruleAttrNames(spec)))
 }
 
 // objectSpecs returns all generated specs with overrides applied.

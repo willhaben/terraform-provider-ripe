@@ -9,6 +9,7 @@ The major version stays 0 until the first stable release. A new feature or a new
 ### Added
 
 - The resources and the data sources show the warnings of the RIPE Database as Terraform warnings, also when the call succeeds. Examples are a warning about an API key that expires soon, and a warning about a `ds-rdata` value.
+- The plan checks stable RIPE rules before the apply. `country` and `language` need two letters. A `ripe_filter_set` needs exactly one of `filter` and `mp_filter`, and a `ripe_peering_set` exactly one of `peering` and `mp_peering`. The `holes` and `pingable` values of a route must be inside the route prefix. A `ripe_role` must not name its own handle in `admin_c` or `tech_c`. `as_name` must be a valid name and not an RPSL reserved word. Set names need their type element, for example `AS-`. No value can be an empty string, except the lines of `certif`.
 
 ### Fixed
 

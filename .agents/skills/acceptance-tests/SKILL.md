@@ -19,7 +19,7 @@ export RIPE_TEST_CONTACT=JS1-TEST
 
 Level 1 needs only the key and the maintainer that the test makes. Level 2 also needs a prefix that the key authorises (`RIPE_TEST_PREFIX4`, `RIPE_TEST_PREFIX6`), for the route tests. Level 3 also needs the AS block (`RIPE_TEST_RESOURCE_AUTH=1`), for the `as-set` and `aut-num` tests. Level 4 is a rule that only RIPE NCC can meet. No test can reach it. `TestAccRoa` needs `RIPE_RPKI_ENDPOINT`, `RIPE_RPKI_API_KEY` and `RIPE_TEST_ROA_PREFIX`. A test skips when its variables are not set.
 
-On 2026-12-10, all level 1 tests passed: maintainer, filtered auth, data source auth, person, write-only, ephemeral credentials, key-cert X.509, irt, the four set types and inet-rtr with `member-of`. The level 2 and 3 tests and `TestAccRoa` did not run. So it is not known if `ImportStateVerify` finds attributes that RIPE rewrites in these types. If it does, add them to `ImportStateVerifyIgnore` with a one-line reason. It is also not known if RIPE accepts an `as-set` member AS that does not exist.
+On 2026-12-10, all level 1 tests passed. They cover the maintainer, the auth handling, the object types that need no parent, and the RIPE behaviour tests in `behaviour_acc_test.go`. The level 2 and 3 tests and `TestAccRoa` did not run. So it is not known if `ImportStateVerify` finds attributes that RIPE rewrites in these types. If it does, add them to `ImportStateVerifyIgnore` with a one-line reason. It is also not known if RIPE accepts an `as-set` member AS that does not exist.
 
 ## TEST database
 

@@ -230,6 +230,10 @@ func (r *objectResource) Read(ctx context.Context, req resource.ReadRequest, res
 
 	vals := fromAttributes(r.spec, obj.Attributes, prior)
 	vals[idAttr] = id
+	// RIPE keys have no case, and the answer holds the stored case, so a key that the user typed in lower case becomes the stored form.
+	if key := primaryKey(r.spec, obj); strings.EqualFold(key, id.ValueString()) {
+		vals[idAttr] = types.StringValue(key)
+	}
 	resp.Diagnostics.Append(writeValues(ctx, &resp.State, vals)...)
 }
 

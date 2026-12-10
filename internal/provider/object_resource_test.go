@@ -152,6 +152,30 @@ func TestResourceLookupLag(t *testing.T) {
 	})
 }
 
+// TestResourceImportKeyCase checks that an import with a lower case key stores the key as the API returns it.
+func TestResourceImportKeyCase(t *testing.T) {
+	f := newFakeRIPE(t)
+	const name = "ripe_aut_num.test"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{Config: autNumConfig("EXAMPLE-AS", "one")},
+			{
+				ResourceName:  name,
+				ImportState:   true,
+				ImportStateId: "as64500",
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					if got := states[0].ID; got != "AS64500" {
+						return fmt.Errorf("imported id = %q, want AS64500", got)
+					}
+					return nil
+				},
+			},
+		},
+	})
+}
+
 func TestResourceServerSetAttributes(t *testing.T) {
 	f := newFakeRIPE(t)
 	const name = "ripe_aut_num.test"

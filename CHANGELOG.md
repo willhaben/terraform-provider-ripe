@@ -18,6 +18,7 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ### Fixed
 
+- An import with a key in the wrong case, for example `as64500`, now stores the `id` as RIPE returns it (`AS64500`). RIPE keys have no case.
 - An error message of RIPE that is about one attribute now starts with the attribute name, for example `remarks: <text>`. Before, the name was lost. The provider never shows the attribute value, because it can hold a secret.
 - A refresh right after a create no longer removes the new resource from the state. RIPE can need up to 10 seconds to show a new object in a lookup. A 404 in the first 15 seconds after a create now makes the provider look again once per second before it treats the object as gone.
 - A create no longer retries after a connection error or a 5xx answer. RIPE can finish the create anyway, and the retry failed with 409 and left an object that is not in the state. The error now says that the object may exist and that you can import it.

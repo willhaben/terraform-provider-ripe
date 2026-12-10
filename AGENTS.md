@@ -272,9 +272,11 @@ Use `terraform-plugin-testing`. Tests run only with `TF_ACC=1`, against the TEST
 
 Write `examples/provider/provider.tf` and `examples/resources/ripe_<type>/resource.tf` plus `import.sh` for each type. Write `templates/index.md.tmpl`. Generate `docs/` with `tfplugindocs`. Resource descriptions come from the generator. Add a one-sentence `Description` per object type in `overrides.go` (STE wording).
 
-### T7 data source (todo, sonnet, deps: T4, optional)
+### T7 data source (done, sonnet, deps: T4, optional)
 
 `data "ripe_object"` with `type` and `key` inputs and a computed `attributes` list of `{name, value, comment}` objects. Reuses the client `Get`.
+
+T7 decisions: The data source is in `internal/provider/object_data_source.go`. The inputs are `type` and `key` (both required) and `source` (optional and computed, default is the provider `default_source`). The data source accepts any non-empty `type`, not only the 18 types with a resource, so users can read types such as `as-block`. An unknown type gives the API error. The computed values are `id` and `primary_key` (both the primary key as the API returns it, or `key` when the API sends none) and `attributes`, an ordered list of objects with `name`, `value` and `comment`. `comment` is an empty string when the value has no comment. The data source shows filtered values as the API returns them. It uses the client `Get` with `unfiltered`. A missing object is an error, not an empty result. The data source needs no credentials. `Configure` in `provider.go` now also sets `DataSourceData`. `fakeRIPE.seed` puts an object in the fake server without a resource.
 
 ### T8 CI (done, sonnet, deps: T0)
 

@@ -6,6 +6,10 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ## [Unreleased]
 
+### Added
+
+- Data source `ripe_object`. It reads one object of any type from the RIPE Database and returns its attributes in the order of the API, each with name, value and comment.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

@@ -229,6 +229,7 @@ func (p *ripeProvider) Configure(ctx context.Context, req provider.ConfigureRequ
 		data.source = ""
 	}
 	resp.ResourceData = data
+	resp.DataSourceData = data
 }
 
 func (p *ripeProvider) Resources(_ context.Context) []func() resource.Resource {
@@ -240,5 +241,5 @@ func (p *ripeProvider) Resources(_ context.Context) []func() resource.Resource {
 }
 
 func (p *ripeProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-	return nil
+	return []func() datasource.DataSource{newObjectDataSource}
 }

@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json/v2"
 	"fmt"
@@ -81,7 +82,9 @@ type fakeRIPE struct {
 	mu      sync.Mutex
 	objects map[string][]ripe.Attribute
 	seq     int
-	specs   map[string]ObjectSpec
+	// usedKeys holds each nic-hdl and organisation ID that was ever created, because RIPE never frees them. A person and a role share one namespace.
+	usedKeys map[string]bool
+	specs    map[string]ObjectSpec
 	// echoPassword makes the 401 error text hold the rejected password, to test redaction.
 	echoPassword bool
 	// unmatchedKey makes the fake filter mntner and irt objects on read, as RIPE does for an API key that does not match.
@@ -92,7 +95,7 @@ type fakeRIPE struct {
 
 func newFakeRIPE(t *testing.T) *fakeRIPE {
 	t.Helper()
-	f := &fakeRIPE{t: t, objects: map[string][]ripe.Attribute{}, specs: map[string]ObjectSpec{}}
+	f := &fakeRIPE{t: t, objects: map[string][]ripe.Attribute{}, usedKeys: map[string]bool{}, specs: map[string]ObjectSpec{}}
 	for _, s := range generatedSpecs {
 		f.specs[s.RipeType] = s
 	}
@@ -364,15 +367,48 @@ func (f *fakeRIPE) handleCreate(w http.ResponseWriter, r *http.Request) {
 	attrs = f.finish(spec, attrs, "")
 	k := storeKey(r.PathValue("source"), spec.RipeType, f.keyOf(spec, attrs))
 	_, exists := f.objects[k]
-	if !exists {
+	reuseKey := fakeReuseKey(r.PathValue("source"), spec.RipeType, f.keyOf(spec, attrs))
+	reused := reuseKey != "" && !exists && (f.usedKeys[reuseKey] || f.sharedKeyExists(r.PathValue("source"), spec.RipeType, f.keyOf(spec, attrs)))
+	if !exists && !reused {
 		f.objects[k] = attrs
+		if reuseKey != "" {
+			f.usedKeys[reuseKey] = true
+		}
 	}
 	f.mu.Unlock()
+	if reused {
+		writeFakeError(w, http.StatusBadRequest, "%s already exists or was deleted, and RIPE does not allow its reuse", f.keyOf(spec, attrs))
+		return
+	}
 	if exists {
 		writeFakeError(w, http.StatusConflict, "Enforced new keyword specified, but the object already exists in the database")
 		return
 	}
 	f.writeObject(w, r.PathValue("source"), spec, attrs, false)
+}
+
+// fakeReuseKey names the namespace of a key that RIPE never frees, or returns an empty string. A person and a role share the nic-hdl namespace.
+func fakeReuseKey(source, objType, key string) string {
+	switch objType {
+	case "person", "role":
+		return source + " nic-hdl " + strings.ToUpper(key)
+	case "organisation":
+		return source + " organisation " + strings.ToUpper(key)
+	}
+	return ""
+}
+
+// sharedKeyExists reports a stored person or role with the nic-hdl, also when the test stored it without a create call. The caller holds the lock.
+func (f *fakeRIPE) sharedKeyExists(source, objType, key string) bool {
+	if objType != "person" && objType != "role" {
+		return false
+	}
+	for _, t := range []string{"person", "role"} {
+		if _, ok := f.objects[storeKey(source, t, key)]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *fakeRIPE) handleUpdate(w http.ResponseWriter, r *http.Request) {
@@ -472,4 +508,79 @@ func rewriteValue(name, value string) string {
 		return fakeASZeros.ReplaceAllString(value, "${1}${3}")
 	}
 	return value
+}
+
+// fakeRequest sends one write request to the fake and returns the status.
+func fakeRequest(t *testing.T, f *fakeRIPE, method, path string, attrs ...fakeAttr) int {
+	t.Helper()
+	var obj fakeObject
+	obj.Source.ID = fakeSource
+	obj.Attributes.Attribute = attrs
+	var body fakeBody
+	body.Objects.Object = []fakeObject{obj}
+	var buf bytes.Buffer
+	if err := json.MarshalWrite(&buf, body); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), method, f.srv.URL+path, &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	return resp.StatusCode
+}
+
+func personAttrs(hdl string) []fakeAttr {
+	return []fakeAttr{
+		{Name: "person", Value: "John Doe"}, {Name: "address", Value: "Street 1"}, {Name: "phone", Value: "+43 1 234 5678"}, {Name: "e-mail", Value: "john@example.net"},
+		{Name: "nic-hdl", Value: hdl}, {Name: "mnt-by", Value: "TEST-MNT"}, {Name: "source", Value: fakeSource},
+	}
+}
+
+func TestFakeRejectsReusedNicHdl(t *testing.T) {
+	f := newFakeRIPE(t)
+	const create = "/" + fakeSource + "/person?password=secret"
+	if got := fakeRequest(t, f, http.MethodPost, create, personAttrs("TST1-TEST")...); got != http.StatusOK {
+		t.Fatalf("first create status = %d", got)
+	}
+	del := "/" + fakeSource + "/person/TST1-TEST?password=secret&reason=test"
+	if got := fakeRequest(t, f, http.MethodDelete, del); got != http.StatusOK {
+		t.Fatalf("delete status = %d", got)
+	}
+	if got := fakeRequest(t, f, http.MethodPost, create, personAttrs("TST1-TEST")...); got != http.StatusBadRequest {
+		t.Errorf("create with a deleted nic-hdl status = %d, want 400", got)
+	}
+	// An AUTO key still gets a fresh value.
+	if got := fakeRequest(t, f, http.MethodPost, create, personAttrs("AUTO-1")...); got != http.StatusOK {
+		t.Errorf("create with AUTO-1 status = %d, want 200", got)
+	}
+}
+
+func TestFakeRejectsReusedOrganisationID(t *testing.T) {
+	f := newFakeRIPE(t)
+	const create = "/" + fakeSource + "/organisation?password=secret"
+	attrs := func(id string) []fakeAttr {
+		var out []fakeAttr
+		for _, a := range f.specs["organisation"].Attrs {
+			if a.Required && a.RipeName != "organisation" && a.RipeName != sourceAttr {
+				out = append(out, fakeAttr{Name: a.RipeName, Value: "TEST-MNT"})
+			}
+		}
+		return append(out, fakeAttr{Name: "organisation", Value: id}, fakeAttr{Name: sourceAttr, Value: fakeSource})
+	}
+	if got := fakeRequest(t, f, http.MethodPost, create, attrs("ORG-TST1-TEST")...); got != http.StatusOK {
+		t.Fatalf("first create status = %d", got)
+	}
+	del := "/" + fakeSource + "/organisation/ORG-TST1-TEST?password=secret&reason=test"
+	if got := fakeRequest(t, f, http.MethodDelete, del); got != http.StatusOK {
+		t.Fatalf("delete status = %d", got)
+	}
+	if got := fakeRequest(t, f, http.MethodPost, create, attrs("ORG-TST1-TEST")...); got != http.StatusBadRequest {
+		t.Errorf("create with a deleted organisation ID status = %d, want 400", got)
+	}
 }

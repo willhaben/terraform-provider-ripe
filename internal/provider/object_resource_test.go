@@ -699,3 +699,35 @@ func TestResourceInet6numReplaceOnChange(t *testing.T) {
 		},
 	})
 }
+
+func TestResourceRoleRejectsNicHdlOfPerson(t *testing.T) {
+	f := newFakeRIPE(t)
+	config := `
+resource "ripe_person" "test" {
+  person  = "John Doe"
+  nic_hdl = "TST1-TEST"
+  address = ["Street 1"]
+  phone   = ["+43 1 234 5678"]
+  e_mail  = ["john@example.net"]
+  mnt_by  = ["TEST-MNT"]
+}
+
+resource "ripe_role" "test" {
+  role       = "Ops Team"
+  nic_hdl    = "TST1-TEST"
+  address    = ["Street 1"]
+  e_mail     = ["ops@example.net"]
+  admin_c    = ["OTHER1-TEST"]
+  tech_c     = ["OTHER1-TEST"]
+  mnt_by     = ["TEST-MNT"]
+  depends_on = [ripe_person.test]
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		Steps: []resource.TestStep{{
+			Config:      config,
+			ExpectError: regexp.MustCompile(`does not allow its reuse`),
+		}},
+	})
+}

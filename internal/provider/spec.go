@@ -32,6 +32,10 @@ type AttrSpec struct {
 	AutoKey bool
 	// WriteOnly is true when the attribute has write-only companions <name>_wo and <name>_wo_version. Overrides set it.
 	WriteOnly bool
+	// CaseSensitive is true when the value is free text, so the drift check keeps the case. Overrides set it.
+	CaseSensitive bool
+	// TrailingDot is true when RIPE removes the trailing dot of the host name in the value. Overrides set it.
+	TrailingDot bool
 }
 
 // ObjectSpec describes one RIPE object type.

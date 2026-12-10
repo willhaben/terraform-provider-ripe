@@ -36,7 +36,7 @@ func TestNormalise(t *testing.T) {
 		"":                     "",
 	}
 	for in, want := range tests {
-		if got := normalise(in); got != want {
+		if got := normalise(in, AttrSpec{}); got != want {
 			t.Errorf("normalise(%q) = %q, want %q", in, got, want)
 		}
 	}
@@ -68,7 +68,7 @@ func TestMergeString(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := mergeString(tt.prior, tt.api); !got.Equal(tt.want) {
+			if got := mergeString(tt.prior, tt.api, AttrSpec{}); !got.Equal(tt.want) {
 				t.Errorf("got %s, want %s", got, tt.want)
 			}
 		})
@@ -93,7 +93,7 @@ func TestMergeList(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := mergeList(tt.prior, tt.api); !got.Equal(tt.want) {
+			if got := mergeList(tt.prior, tt.api, AttrSpec{}); !got.Equal(tt.want) {
 				t.Errorf("got %s, want %s", got, tt.want)
 			}
 		})
@@ -232,5 +232,66 @@ func TestRouteKeyPattern(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestNormaliseRIPERewrites(t *testing.T) {
+	free := AttrSpec{CaseSensitive: true}
+	dot := AttrSpec{TrailingDot: true}
+	tests := []struct {
+		name string
+		a    AttrSpec
+		in   string
+		want string
+	}{
+		{"NFC composes", AttrSpec{}, "cafe\u0301", "caf\u00e9"},
+		{"non-break space", AttrSpec{}, "a\u00a0b", "a b"},
+		{"soft hyphen", AttrSpec{}, "a\u00adb", "a-b"},
+		{"nserver trailing dot", dot, "ns1.example.net.", "ns1.example.net"},
+		{"nserver trailing dot with glue", dot, "NS1.example.net. 192.0.2.1", "ns1.example.net 192.0.2.1"},
+		{"other attribute keeps the dot", AttrSpec{}, "ns1.example.net.", "ns1.example.net."},
+		{"key ignores case", AttrSpec{}, "AS64500", "as64500"},
+		{"free text keeps case", free, "Hello  World", "Hello World"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := normalise(tt.in, tt.a); got != tt.want {
+				t.Errorf("normalise(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMergeStringFreeTextCase(t *testing.T) {
+	free := AttrSpec{CaseSensitive: true}
+	if got := mergeString(types.StringValue("Hello"), []string{"hello"}, free); got.ValueString() != "hello" {
+		t.Errorf("a case change in free text must show as drift, got %s", got)
+	}
+	if got := mergeString(types.StringValue("Hello"), []string{"Hello"}, free); got.ValueString() != "Hello" {
+		t.Errorf("got %s", got)
+	}
+	if got := mergeString(types.StringValue("AS1"), []string{"as1"}, AttrSpec{}); got.ValueString() != "AS1" {
+		t.Errorf("a case change in a key must keep the state, got %s", got)
+	}
+}
+
+func TestCaseSensitiveOverrides(t *testing.T) {
+	want := map[string]bool{"descr": true, "remarks": true, "certif": true, "mnt-by": false, "as-name": false, "e-mail": false}
+	seen := map[string]bool{}
+	for _, spec := range objectSpecs() {
+		for _, a := range spec.Attrs {
+			if w, ok := want[a.RipeName]; ok {
+				seen[a.RipeName] = true
+				if a.CaseSensitive != w {
+					t.Errorf("%s %s: CaseSensitive = %v, want %v", spec.RipeType, a.RipeName, a.CaseSensitive, w)
+				}
+			}
+			if a.TrailingDot != (a.RipeName == "nserver") {
+				t.Errorf("%s %s: TrailingDot = %v", spec.RipeType, a.RipeName, a.TrailingDot)
+			}
+		}
+	}
+	if len(seen) != len(want) {
+		t.Errorf("missing attributes: seen %v", seen)
 	}
 }

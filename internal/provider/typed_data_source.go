@@ -110,9 +110,9 @@ func attributeValues(spec ObjectSpec, attrs []ripe.Attribute) values {
 	out := values{}
 	for _, a := range spec.Attrs {
 		if a.Multiple {
-			out[a.TfName] = mergeList(types.ListNull(types.StringType), byName[a.RipeName])
+			out[a.TfName] = mergeList(types.ListNull(types.StringType), byName[a.RipeName], a)
 		} else {
-			out[a.TfName] = mergeString(types.StringNull(), byName[a.RipeName])
+			out[a.TfName] = mergeString(types.StringNull(), byName[a.RipeName], a)
 		}
 	}
 	return out

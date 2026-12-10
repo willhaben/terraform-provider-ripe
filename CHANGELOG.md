@@ -8,6 +8,8 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ### Fixed
 
+- The refresh no longer shows drift for values that RIPE converts: NFC form, a soft hyphen, a non-break space, and the trailing dot of an `nserver` host.
+- The drift check now keeps the case of free-text attributes such as `descr`, `remarks`, `address`, `org_name`, `person`, `role` and `certif`. Before, a change of case in them did not show as drift.
 - A key that RIPE rewrites no longer plans a replace. This covers an `inetnum` prefix that becomes a range, an `inet6num` in canonical form, a reverse `domain` with a trailing dot, an end-of-line comment on the first attribute, and an AS number with leading zeros. An import now stores the key as the API returns it.
 - A `ripe_mntner` or `ripe_irt` no longer plans a replace when the API key does not match the maintainer. RIPE then adds the comment `Filtered` to `source`, and the provider now ignores it. The data source `ripe_object` also drops this comment.
 - A `ripe_key_cert` with `key_cert = "AUTO-1"` no longer plans a replace after the first refresh. The key `X509-<n>` from the server stays in `id`, and the configured value stays in the state.

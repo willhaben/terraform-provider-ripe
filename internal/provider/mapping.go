@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/willhaben/terraform-provider-ripe/internal/ripe"
+	"golang.org/x/text/unicode/norm"
 )
 
 // autoKeyPattern matches AUTO- followed by one or more digits and then optional letters, in any case, for example AUTO-1 or AUTO-1JS.
@@ -28,9 +29,24 @@ type attrSetter interface {
 	SetAttribute(ctx context.Context, p path.Path, val any) diag.Diagnostics
 }
 
-// normalise makes the API form and the user form of a value comparable.
-func normalise(s string) string {
-	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+// normalise makes the API form and the user form of a value comparable. It applies the conversions that RIPE makes to a value:
+// NFC, a soft hyphen to a hyphen, and a non-break space to a space. A is the attribute that holds the value.
+func normalise(s string, a AttrSpec) string {
+	s = strings.ReplaceAll(norm.NFC.String(s), "\u00ad", "-")
+	// Fields also splits on a non-break space, so it turns that space into a normal one.
+	s = strings.Join(strings.Fields(s), " ")
+	if a.TrailingDot {
+		// RIPE removes the trailing dot of the host name in the value.
+		host, rest, found := strings.Cut(s, " ")
+		s = strings.TrimSuffix(host, ".")
+		if found {
+			s += " " + rest
+		}
+	}
+	if a.CaseSensitive {
+		return s
+	}
+	return strings.ToLower(s)
 }
 
 // filteredComment is the end-of-line comment that RIPE adds to source when it filters an object on read.
@@ -162,7 +178,7 @@ func fromAttributes(spec ObjectSpec, attrs []ripe.Attribute, prior values) value
 				out[a.TfName] = knownListOrNull(p)
 				continue
 			}
-			out[a.TfName] = mergeList(p, api)
+			out[a.TfName] = mergeList(p, api, a)
 			continue
 		}
 		p, _ := prior[a.TfName].(types.String)
@@ -180,7 +196,7 @@ func fromAttributes(spec ObjectSpec, attrs []ripe.Attribute, prior values) value
 			out[a.TfName] = p
 			continue
 		}
-		out[a.TfName] = mergeString(p, api)
+		out[a.TfName] = mergeString(p, api, a)
 	}
 	return out
 }
@@ -200,21 +216,21 @@ func knownStringOrNull(s types.String) types.String {
 }
 
 // mergeString takes the first API value of a single-valued attribute.
-func mergeString(prior types.String, api []string) types.String {
+func mergeString(prior types.String, api []string, a AttrSpec) types.String {
 	if len(api) == 0 {
-		if !prior.IsNull() && !prior.IsUnknown() && normalise(prior.ValueString()) == "" {
+		if !prior.IsNull() && !prior.IsUnknown() && normalise(prior.ValueString(), a) == "" {
 			return prior
 		}
 		return types.StringNull()
 	}
-	if !prior.IsNull() && !prior.IsUnknown() && normalise(prior.ValueString()) == normalise(api[0]) {
+	if !prior.IsNull() && !prior.IsUnknown() && normalise(prior.ValueString(), a) == normalise(api[0], a) {
 		return prior
 	}
 	return types.StringValue(api[0])
 }
 
 // mergeList compares item by item, in order. The API decides the length.
-func mergeList(prior types.List, api []string) types.List {
+func mergeList(prior types.List, api []string, a AttrSpec) types.List {
 	var priorItems []attr.Value
 	if !prior.IsNull() && !prior.IsUnknown() {
 		priorItems = prior.Elements()
@@ -229,7 +245,7 @@ func mergeList(prior types.List, api []string) types.List {
 	for i, v := range api {
 		items[i] = types.StringValue(v)
 		if i < len(priorItems) {
-			if p, ok := priorItems[i].(types.String); ok && !p.IsNull() && !p.IsUnknown() && normalise(p.ValueString()) == normalise(v) {
+			if p, ok := priorItems[i].(types.String); ok && !p.IsNull() && !p.IsUnknown() && normalise(p.ValueString(), a) == normalise(v, a) {
 				items[i] = p
 			}
 		}

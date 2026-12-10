@@ -517,3 +517,51 @@ resource "ripe_aut_num" "test" {
 		})
 	}
 }
+
+func valueRewriteConfig(remark string) string {
+	return fmt.Sprintf(`
+resource "ripe_domain" "test" {
+  domain  = "2.0.192.in-addr.arpa"
+  descr   = ["cafe\u0301 a\u00adb"]
+  remarks = [%q]
+  zone_c  = ["FK1-TEST"]
+  nserver = ["ns1.example.net."]
+  admin_c = ["FK1-TEST"]
+  tech_c  = ["FK1-TEST"]
+  mnt_by  = ["TEST-MNT"]
+}
+`, remark)
+}
+
+// TestResourceValueRewrites checks that the value conversions of RIPE show no drift, and that a case change in free text does.
+func TestResourceValueRewrites(t *testing.T) {
+	f := newFakeRIPE(t)
+	const name = "ripe_domain.test"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				Config: valueRewriteConfig("Mixed Case"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					checkStored(f, "domain", "2.0.192.in-addr.arpa", "nserver", "ns1.example.net"),
+					checkStored(f, "domain", "2.0.192.in-addr.arpa", "descr", "caf\u00e9 a-b"),
+				),
+			},
+			{
+				Config:   valueRewriteConfig("Mixed Case"),
+				PlanOnly: true,
+			},
+			{
+				PreConfig:          func() { f.setValue("domain", "2.0.192.in-addr.arpa", "remarks", "mixed case") },
+				Config:             valueRewriteConfig("Mixed Case"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+			{
+				Config: valueRewriteConfig("Mixed Case"),
+				Check:  resource.TestCheckResourceAttr(name, "remarks.0", "Mixed Case"),
+			},
+		},
+	})
+}

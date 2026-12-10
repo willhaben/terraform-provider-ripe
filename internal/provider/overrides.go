@@ -36,6 +36,13 @@ var descriptions = map[string]string{
 	"key-cert":     "Manages a `key-cert` object. It stores a public PGP or X.509 key that maintainers can use for authentication.",
 }
 
+// caseSensitiveAttrs are free-text RIPE attributes (Appendix A of the RIPE Database documentation). The drift check keeps the case of their values.
+// All other attributes are keys, handles, names, numbers, prefixes and e-mail addresses, which RIPE compares without case.
+var caseSensitiveAttrs = []string{"descr", "remarks", "address", "org-name", "person", "role", "certif", "geofeed", "signature", "reg-nr"}
+
+// trailingDotAttrs are attributes whose host name RIPE writes without a trailing dot.
+var trailingDotAttrs = []string{"nserver"}
+
 var overrides = map[string]typeOverride{
 	"person":       {autoKeys: []string{"nic-hdl"}},
 	"role":         {autoKeys: []string{"nic-hdl"}},
@@ -53,6 +60,8 @@ func applyOverrides(spec ObjectSpec) ObjectSpec {
 	out.Attrs = slices.Clone(spec.Attrs)
 	for i := range out.Attrs {
 		a := &out.Attrs[i]
+		a.CaseSensitive = slices.Contains(caseSensitiveAttrs, a.RipeName)
+		a.TrailingDot = slices.Contains(trailingDotAttrs, a.RipeName)
 		switch {
 		case a.RipeName == sourceAttr:
 			// The template says MANDATORY, but the provider setting gives the default.

@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/willhaben/terraform-provider-ripe/internal/ripe"
+	"golang.org/x/text/unicode/norm"
 )
 
 const (
@@ -272,7 +273,7 @@ func (f *fakeRIPE) readBody(w http.ResponseWriter, r *http.Request, spec ObjectS
 		if a.Name == "aut-num" || a.Name == "origin" {
 			value = strings.ToUpper(value)
 		}
-		value = rewriteValue(a.Name, value)
+		value = rewriteValue(a.Name, strings.ReplaceAll(norm.NFC.String(value), "\u00ad", "-"))
 		if len(attrs) == 0 || a.Name == sourceAttr {
 			// RIPE removes an end-of-line comment from the first attribute and from source.
 			comment = ""
@@ -411,7 +412,7 @@ func (f *fakeRIPE) handleDelete(w http.ResponseWriter, r *http.Request) {
 var fakeASZeros = regexp.MustCompile(`^(AS)(0+)([0-9]+)$`)
 
 // rewriteValue changes a key value as RIPE does: an inetnum prefix becomes a range, an inet6num gets canonical form,
-// a reverse domain loses its trailing dot, and an AS number loses its leading zeros.
+// a reverse domain and an nserver host lose the trailing dot, and an AS number loses its leading zeros.
 func rewriteValue(name, value string) string {
 	switch name {
 	case "inetnum":
@@ -431,6 +432,12 @@ func rewriteValue(name, value string) string {
 		}
 	case "domain":
 		return strings.TrimSuffix(value, ".")
+	case "nserver":
+		host, rest, found := strings.Cut(value, " ")
+		if found {
+			return strings.TrimSuffix(host, ".") + " " + rest
+		}
+		return strings.TrimSuffix(host, ".")
 	case "aut-num", "origin":
 		return fakeASZeros.ReplaceAllString(value, "${1}${3}")
 	}

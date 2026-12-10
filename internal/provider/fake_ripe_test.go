@@ -18,7 +18,14 @@ import (
 	"github.com/willhaben/terraform-provider-ripe/internal/ripe"
 )
 
-const fakeSource = "TEST"
+const (
+	fakeSource = "TEST"
+	// fakeOtherSource is a second source, to test a resource whose source differs from the provider source.
+	fakeOtherSource = "TEST-NONAUTH"
+)
+
+// fakeSources are the sources that the fake server serves.
+var fakeSources = []string{fakeSource, fakeOtherSource}
 
 // fakeAutoKey matches AUTO- followed by digits, in any case.
 var fakeAutoKey = regexp.MustCompile(`(?i)^AUTO-[0-9]+$`)
@@ -70,6 +77,8 @@ type fakeRIPE struct {
 	objects map[string][]ripe.Attribute
 	seq     int
 	specs   map[string]ObjectSpec
+	// echoPassword makes the 401 error text hold the rejected password, to test redaction.
+	echoPassword bool
 }
 
 func newFakeRIPE(t *testing.T) *fakeRIPE {
@@ -88,28 +97,34 @@ func newFakeRIPE(t *testing.T) *fakeRIPE {
 	return f
 }
 
-// factories returns provider factories that use the fake server.
+// factories returns provider factories that use the fake server with the source and the password that it accepts.
 func (f *fakeRIPE) factories() map[string]func() (tfprotov6.ProviderServer, error) {
-	p := &ripeProvider{version: "test", ripeConfig: &ripe.Config{
-		BaseURL:   f.srv.URL,
-		Source:    fakeSource,
-		Passwords: []string{"secret"},
-		RetryWait: time.Millisecond,
-	}}
+	return f.factoriesWith(ripe.Config{Source: fakeSource, Passwords: []string{"secret"}})
+}
+
+// factoriesWith returns provider factories that use the fake server. Fields of cfg replace the provider settings.
+func (f *fakeRIPE) factoriesWith(cfg ripe.Config) map[string]func() (tfprotov6.ProviderServer, error) {
+	cfg.BaseURL = f.srv.URL
+	cfg.RetryWait = time.Millisecond
+	p := &ripeProvider{version: "test", ripeConfig: &cfg}
 	return map[string]func() (tfprotov6.ProviderServer, error){
 		"ripe": providerserver.NewProtocol6WithError(p),
 	}
 }
 
-func storeKey(objType, key string) string {
-	return objType + " " + strings.ToUpper(key)
+func storeKey(source, objType, key string) string {
+	return source + " " + objType + " " + strings.ToUpper(key)
 }
 
-// stored returns a copy of the unfiltered attributes, or nil.
+// stored returns a copy of the unfiltered attributes in the default source, or nil.
 func (f *fakeRIPE) stored(objType, key string) []ripe.Attribute {
+	return f.storedIn(fakeSource, objType, key)
+}
+
+func (f *fakeRIPE) storedIn(source, objType, key string) []ripe.Attribute {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.objects[storeKey(objType, key)])
+	return slices.Clone(f.objects[storeKey(source, objType, key)])
 }
 
 // values returns the stored values of one attribute name.
@@ -127,7 +142,7 @@ func (f *fakeRIPE) values(objType, key, name string) []string {
 func (f *fakeRIPE) setValue(objType, key, name, value string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	attrs := f.objects[storeKey(objType, key)]
+	attrs := f.objects[storeKey(fakeSource, objType, key)]
 	for i := range attrs {
 		if attrs[i].Name == name {
 			attrs[i].Value = value
@@ -138,7 +153,7 @@ func (f *fakeRIPE) setValue(objType, key, name, value string) {
 func (f *fakeRIPE) remove(objType, key string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	delete(f.objects, storeKey(objType, key))
+	delete(f.objects, storeKey(fakeSource, objType, key))
 }
 
 func (f *fakeRIPE) count() int {
@@ -162,7 +177,7 @@ func writeFakeError(w http.ResponseWriter, status int, text string, args ...stri
 }
 
 func (f *fakeRIPE) checkRequest(w http.ResponseWriter, r *http.Request, write bool) (ObjectSpec, bool) {
-	if r.PathValue("source") != fakeSource {
+	if !slices.Contains(fakeSources, r.PathValue("source")) {
 		writeFakeError(w, http.StatusBadRequest, "Invalid source %s", r.PathValue("source"))
 		return ObjectSpec{}, false
 	}
@@ -171,16 +186,20 @@ func (f *fakeRIPE) checkRequest(w http.ResponseWriter, r *http.Request, write bo
 		writeFakeError(w, http.StatusBadRequest, "Invalid object type: %s", r.PathValue("type"))
 		return ObjectSpec{}, false
 	}
-	if write && r.URL.Query().Get("password") != "secret" {
+	if pw := r.URL.Query().Get("password"); write && pw != "secret" {
+		if f.echoPassword {
+			writeFakeError(w, http.StatusUnauthorized, "Authorisation failed for password %s", pw)
+			return ObjectSpec{}, false
+		}
 		writeFakeError(w, http.StatusUnauthorized, "Authorisation failed")
 		return ObjectSpec{}, false
 	}
 	return spec, true
 }
 
-func (f *fakeRIPE) writeObject(w http.ResponseWriter, spec ObjectSpec, attrs []ripe.Attribute) {
+func (f *fakeRIPE) writeObject(w http.ResponseWriter, source string, spec ObjectSpec, attrs []ripe.Attribute) {
 	obj := fakeObject{Type: spec.RipeType, PrimaryKey: &fakeAttrs{}}
-	obj.Source.ID = fakeSource
+	obj.Source.ID = source
 	for _, a := range attrs {
 		if a.Name == "auth" && a.Value != "" {
 			// The API hides auth values. It keeps the first word, for example MD5-PW or SSO.
@@ -207,12 +226,12 @@ func (f *fakeRIPE) handleGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	attrs := f.stored(spec.RipeType, r.PathValue("key"))
+	attrs := f.storedIn(r.PathValue("source"), spec.RipeType, r.PathValue("key"))
 	if attrs == nil {
 		writeFakeError(w, http.StatusNotFound, "ERROR:101: no entries found")
 		return
 	}
-	f.writeObject(w, spec, attrs)
+	f.writeObject(w, r.PathValue("source"), spec, attrs)
 }
 
 // readBody decodes and normalises the request object. It writes an error and returns nil on failure.
@@ -223,8 +242,8 @@ func (f *fakeRIPE) readBody(w http.ResponseWriter, r *http.Request, spec ObjectS
 		return nil
 	}
 	obj := body.Objects.Object[0]
-	if obj.Source.ID != fakeSource {
-		writeFakeError(w, http.StatusBadRequest, "Unrecognized source: %s", obj.Source.ID)
+	if obj.Source.ID != r.PathValue("source") {
+		writeFakeError(w, http.StatusBadRequest, "The source %s in the body does not match the source %s in the URL", obj.Source.ID, r.PathValue("source"))
 		return nil
 	}
 	var attrs []ripe.Attribute
@@ -295,7 +314,7 @@ func (f *fakeRIPE) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	attrs = f.finish(spec, attrs, "")
-	k := storeKey(spec.RipeType, f.keyOf(spec, attrs))
+	k := storeKey(r.PathValue("source"), spec.RipeType, f.keyOf(spec, attrs))
 	_, exists := f.objects[k]
 	if !exists {
 		f.objects[k] = attrs
@@ -305,7 +324,7 @@ func (f *fakeRIPE) handleCreate(w http.ResponseWriter, r *http.Request) {
 		writeFakeError(w, http.StatusBadRequest, "Enforced new keyword specified, but the object already exists in the database")
 		return
 	}
-	f.writeObject(w, spec, attrs)
+	f.writeObject(w, r.PathValue("source"), spec, attrs)
 }
 
 func (f *fakeRIPE) handleUpdate(w http.ResponseWriter, r *http.Request) {
@@ -319,7 +338,7 @@ func (f *fakeRIPE) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	key := r.PathValue("key")
 	f.mu.Lock()
-	old, exists := f.objects[storeKey(spec.RipeType, key)]
+	old, exists := f.objects[storeKey(r.PathValue("source"), spec.RipeType, key)]
 	if exists {
 		created := ""
 		for _, a := range old {
@@ -333,14 +352,14 @@ func (f *fakeRIPE) handleUpdate(w http.ResponseWriter, r *http.Request) {
 			writeFakeError(w, http.StatusBadRequest, "Primary key %s does not match the object", key)
 			return
 		}
-		f.objects[storeKey(spec.RipeType, key)] = attrs
+		f.objects[storeKey(r.PathValue("source"), spec.RipeType, key)] = attrs
 	}
 	f.mu.Unlock()
 	if !exists {
 		writeFakeError(w, http.StatusNotFound, "ERROR:101: no entries found")
 		return
 	}
-	f.writeObject(w, spec, attrs)
+	f.writeObject(w, r.PathValue("source"), spec, attrs)
 }
 
 func (f *fakeRIPE) handleDelete(w http.ResponseWriter, r *http.Request) {
@@ -352,7 +371,7 @@ func (f *fakeRIPE) handleDelete(w http.ResponseWriter, r *http.Request) {
 		writeFakeError(w, http.StatusBadRequest, "Reason is missing")
 		return
 	}
-	k := storeKey(spec.RipeType, r.PathValue("key"))
+	k := storeKey(r.PathValue("source"), spec.RipeType, r.PathValue("key"))
 	f.mu.Lock()
 	attrs, exists := f.objects[k]
 	delete(f.objects, k)
@@ -361,5 +380,5 @@ func (f *fakeRIPE) handleDelete(w http.ResponseWriter, r *http.Request) {
 		writeFakeError(w, http.StatusNotFound, "ERROR:101: no entries found")
 		return
 	}
-	f.writeObject(w, spec, attrs)
+	f.writeObject(w, r.PathValue("source"), spec, attrs)
 }

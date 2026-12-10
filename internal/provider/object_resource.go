@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -30,6 +31,8 @@ type providerData struct {
 	client *ripe.Client
 	// source is the default for the source attribute.
 	source string
+	// unknown names the settings (endpoint or source) that Terraform does not know yet.
+	unknown []string
 }
 
 // objectResource manages one RIPE object type. Its spec has the overrides applied.
@@ -109,7 +112,20 @@ func (r *objectResource) client(diags interface{ AddError(string, string) }) *ri
 		diags.AddError("Provider not configured", "The provider has no RIPE Database client. This is a bug in the provider.")
 		return nil
 	}
+	if len(r.data.unknown) > 0 {
+		diags.AddError("Provider setting is not known yet",
+			fmt.Sprintf("The provider setting %q has no value yet, so the provider cannot choose a database. Set it to a value that Terraform knows at this step.", strings.Join(r.data.unknown, `", "`)))
+		return nil
+	}
 	return r.data.client
+}
+
+// sourceOf returns the source of a stored object. It falls back to the provider source, for example after an import.
+func (r *objectResource) sourceOf(vals values) string {
+	if s, ok := vals[sourceAttr].(types.String); ok && s.ValueString() != "" {
+		return s.ValueString()
+	}
+	return r.data.source
 }
 
 // object builds the request object from the plan and the write-only values in the config.
@@ -162,7 +178,7 @@ func (r *objectResource) Read(ctx context.Context, req resource.ReadRequest, res
 		return
 	}
 
-	obj, err := c.Get(ctx, r.spec.RipeType, id.ValueString())
+	obj, err := c.Get(ctx, r.sourceOf(prior), r.spec.RipeType, id.ValueString())
 	if errors.Is(err, ripe.ErrNotFound) {
 		resp.State.RemoveResource(ctx)
 		return
@@ -211,10 +227,12 @@ func (r *objectResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	}
 	var id types.String
 	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root(idAttr), &id)...)
+	prior, diags := readValues(ctx, req.State, r.spec)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	err := c.Delete(ctx, r.spec.RipeType, id.ValueString(), deleteReason)
+	err := c.Delete(ctx, r.sourceOf(prior), r.spec.RipeType, id.ValueString(), deleteReason)
 	if err != nil && !errors.Is(err, ripe.ErrNotFound) {
 		resp.Diagnostics.AddError(fmt.Sprintf("Cannot delete %s object %q", r.spec.RipeType, id.ValueString()), err.Error())
 	}

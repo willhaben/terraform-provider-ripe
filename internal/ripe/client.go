@@ -190,10 +190,18 @@ func (c *Client) do(ctx context.Context, method, source, objType, key, extraQuer
 			if ctx.Err() != nil {
 				return nil, lastErr
 			}
+			if method == http.MethodPost {
+				// RIPE can finish a create after the connection breaks, and a second POST would fail with 409.
+				return nil, mayExist(lastErr)
+			}
 		} else {
 			obj, retry, err := c.handle(resp, method, path)
 			if !retry {
 				return obj, err
+			}
+			if apiErr, ok := errors.AsType[*APIError](err); ok && method == http.MethodPost && apiErr.StatusCode != http.StatusTooManyRequests {
+				// A 5xx answer does not prove that RIPE did not create the object.
+				return nil, mayExist(err)
 			}
 			lastErr = err
 		}
@@ -208,6 +216,11 @@ func (c *Client) do(ctx context.Context, method, source, objType, key, extraQuer
 		wait *= 2
 	}
 	return nil, lastErr
+}
+
+// mayExist adds to the error of a create that the object can exist in RIPE.
+func mayExist(err error) error {
+	return fmt.Errorf("%w. The object may exist in RIPE, because RIPE can finish a create after the call fails. Check the object in RIPE. If it exists, import it into the state", err)
 }
 
 func (c *Client) send(ctx context.Context, method, target string, body []byte) (*http.Response, error) {

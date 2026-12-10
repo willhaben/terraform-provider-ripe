@@ -8,6 +8,7 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ### Fixed
 
+- A create no longer retries after a connection error or a 5xx answer. RIPE can finish the create anyway, and the retry failed with 409 and left an object that is not in the state. The error now says that the object may exist and that you can import it.
 - The refresh no longer shows drift for values that RIPE converts: NFC form, a soft hyphen, a non-break space, and the trailing dot of an `nserver` host.
 - The drift check now keeps the case of free-text attributes such as `descr`, `remarks`, `address`, `org_name`, `person`, `role` and `certif`. Before, a change of case in them did not show as drift.
 - A key that RIPE rewrites no longer plans a replace. This covers an `inetnum` prefix that becomes a range, an `inet6num` in canonical form, a reverse `domain` with a trailing dot, an end-of-line comment on the first attribute, and an AS number with leading zeros. An import now stores the key as the API returns it.

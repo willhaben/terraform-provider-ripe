@@ -248,12 +248,65 @@ func TestRetryOn503ThenSuccess(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, withKey)
-	_, err := c.Create(t.Context(), Object{Type: "aut-num", Attributes: []Attribute{{Name: "aut-num", Value: "AS1"}}})
+	_, err := c.Update(t.Context(), "AS1", Object{Type: "aut-num", Attributes: []Attribute{{Name: "aut-num", Value: "AS1"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := calls.Load(); got != 3 {
 		t.Errorf("calls = %d, want 3", got)
+	}
+}
+
+func TestCreateDoesNotRetryAfterCutConnection(t *testing.T) {
+	var calls atomic.Int32
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = conn.Close()
+	}, withKey)
+	_, err := c.Create(t.Context(), Object{Type: "aut-num", Attributes: []Attribute{{Name: "aut-num", Value: "AS1"}}})
+	if err == nil || !strings.Contains(err.Error(), "may exist in RIPE") || !strings.Contains(err.Error(), "import") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Errorf("calls = %d, want 1", got)
+	}
+}
+
+func TestCreateDoesNotRetryOn5xx(t *testing.T) {
+	var calls atomic.Int32
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}, withKey)
+	_, err := c.Create(t.Context(), Object{Type: "aut-num", Attributes: []Attribute{{Name: "aut-num", Value: "AS1"}}})
+	apiErr, ok := errors.AsType[*APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusBadGateway || !strings.Contains(err.Error(), "may exist in RIPE") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Errorf("calls = %d, want 1", got)
+	}
+}
+
+func TestCreateRetriesOn429(t *testing.T) {
+	var calls atomic.Int32
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) < 2 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = io.WriteString(w, okBody)
+	}, withKey)
+	if _, err := c.Create(t.Context(), Object{Type: "aut-num", Attributes: []Attribute{{Name: "aut-num", Value: "AS1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Errorf("calls = %d, want 2", got)
 	}
 }
 

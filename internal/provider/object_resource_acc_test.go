@@ -185,8 +185,11 @@ resource "ripe_person" "auto" {
 func TestAccAsSet(t *testing.T) {
 	n := newAccNames()
 	config := func(remark string, members ...string) string {
-		return accBaseConfig(n) + fmt.Sprintf(`
+		return accBaseConfig(n) + accAutNumConfig(n) + fmt.Sprintf(`
 resource "ripe_as_set" "test" {
+  # RIPE needs the parent aut-num of a hierarchical as-set name.
+  depends_on = [ripe_aut_num.test]
+
   as_set  = %q
   descr   = ["Terraform acceptance test"]
   members = %s
@@ -199,7 +202,7 @@ resource "ripe_as_set" "test" {
 	}
 	const name = "ripe_as_set.test"
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { accPreCheck(t) },
+		PreCheck:                 func() { accResourcePreCheck(t) },
 		ProtoV6ProviderFactories: accFactories(),
 		TerraformVersionChecks:   writeOnlyChecks,
 		CheckDestroy:             accCheckDestroy,

@@ -78,7 +78,7 @@ Terraform cannot see a change in a write-only value. Change the number in `auth_
 
 ## Sources
 
-Each object belongs to a source, for example `RIPE` or `TEST`. The setting `default_source` is the source for all resources that do not set their own `source`. A resource can set `source` to use another source. Only the sources `RIPE` and `TEST` accept writes. The GRS sources are read-only, so use them only in data sources. A change of `source` replaces the object.
+Each object belongs to a source, for example `RIPE` or `TEST`. The setting `default_source` is the source for all resources that do not set their own `source`. A resource can set `source` to use another source. Only the sources `RIPE` and `TEST` accept new objects. The GRS sources are read-only, so use them only in data sources. The source `RIPE-NONAUTH` holds older route, route6, aut-num and as-set objects for resources outside the RIPE region. You can read them with data sources (set `source = "RIPE-NONAUTH"`) and import them. You cannot create new objects there. RIPE allows a change or a delete of an existing object, but the provider is not tested with them. A change of `source` replaces the object.
 
 After an import, the state has no `source`. The provider reads the object from `default_source`. To import an object of another source, set `default_source` to that source for the import.
 

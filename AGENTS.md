@@ -272,7 +272,7 @@ T5 decisions: The tests are in `internal/provider/object_resource_acc_test.go` (
 
 The TEST database facts, from https://docs.db.ripe.net (Appendix J and "TEST Database"): the database is deleted and reset every day at midnight UTC, so the tests make all objects and keep none. A user can authenticate as any maintainer with a RIPE NCC Access account, but a password works only for a maintainer with an `MD5-PW` line. A new maintainer that has itself in `mnt-by` authorises itself with its own password. The root AS block and the large address blocks have the maintainer `TEST-DBM-MNT`, so `aut-num`, `route` and `route6` objects need the credentials of the parent space.
 
-What the user must prepare. Make a password and its hash, for example `openssl passwd -1 'choose-a-password'`. Find the nic-hdl of one person or role that exists in the TEST database, for example with `whois -h whois-test.ripe.net JS1-TEST`; it is the `admin_c` of the test maintainers. Then export these variables:
+What the user must prepare. Make a password and its hash, for example `openssl passwd -1 'choose-a-password'`. Find the nic-hdl of one person or role that exists in the TEST database, for example with `whois -h whois-test.ripe.net JS1-TEST`; it is the `admin_c` of the test maintainers. A read-only GET on 2026-12-10 showed that `JS1-TEST` and `TEST-DBM-MNT` exist. Then export these variables:
 
 ```
 export RIPE_ENDPOINT=https://rest-test.db.ripe.net

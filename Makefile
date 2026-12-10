@@ -8,7 +8,7 @@ test:
 
 # Acceptance tests call the RIPE TEST database and need credentials.
 testacc:
-	TF_ACC=1 go test ./... -v -timeout 120m
+	TF_ACC=1 go test ./... -v -count=1 -timeout 120m
 
 generate:
 	go generate ./...

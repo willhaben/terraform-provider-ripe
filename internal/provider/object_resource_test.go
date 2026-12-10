@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/willhaben/terraform-provider-ripe/internal/ripe"
 )
 
 // checkStored compares the stored values of one attribute with want.
@@ -563,5 +564,17 @@ func TestResourceValueRewrites(t *testing.T) {
 				Check:  resource.TestCheckResourceAttr(name, "remarks.0", "Mixed Case"),
 			},
 		},
+	})
+}
+
+func TestResourceCreateExistingObject(t *testing.T) {
+	f := newFakeRIPE(t)
+	f.seed(fakeSource, "aut-num", "AS64500", ripe.Attribute{Name: "aut-num", Value: "AS64500"})
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		Steps: []resource.TestStep{{
+			Config:      autNumConfig("EXAMPLE-AS", "remark"),
+			ExpectError: regexp.MustCompile(`(?s)status 409.*already exists`),
+		}},
 	})
 }

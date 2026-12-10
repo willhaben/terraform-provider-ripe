@@ -346,7 +346,7 @@ func (f *fakeRIPE) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Unlock()
 	if exists {
-		writeFakeError(w, http.StatusBadRequest, "Enforced new keyword specified, but the object already exists in the database")
+		writeFakeError(w, http.StatusConflict, "Enforced new keyword specified, but the object already exists in the database")
 		return
 	}
 	f.writeObject(w, r.PathValue("source"), spec, attrs, false)

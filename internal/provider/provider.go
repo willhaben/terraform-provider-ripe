@@ -86,8 +86,8 @@ func (p *ripeProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp 
 				Optional:           true,
 				Sensitive:          true,
 				ElementType:        types.StringType,
-				Description:        "Deprecated. Maintainer passwords. The provider sends each password with every request. Defaults to the environment variable RIPE_PASSWORDS, a comma-separated list. The RIPE Database does not accept passwords since release 1.121. Use api_key.",
-				DeprecationMessage: "The RIPE Database does not accept maintainer passwords since release 1.121. Use api_key. A later version removes this setting.",
+				Description:        "Maintainer passwords. The provider sends each password with every request. Defaults to the environment variable RIPE_PASSWORDS, a comma-separated list. Since release 1.121, the RIPE Database does not accept passwords. Use api_key.",
+				DeprecationMessage: "Since release 1.121, the RIPE Database does not accept maintainer passwords. Use api_key. A later version removes this setting.",
 			},
 			"rpki_endpoint": schema.StringAttribute{
 				Optional:    true,

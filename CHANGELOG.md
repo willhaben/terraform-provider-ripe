@@ -8,7 +8,7 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ### Changed
 
-- The provider setting `passwords` and the environment variable `RIPE_PASSWORDS` are deprecated. The RIPE Database does not accept maintainer passwords since release 1.121. Terraform shows a warning when you set `passwords`. Use `api_key`. A later version removes the setting.
+- The provider setting `passwords` and the environment variable `RIPE_PASSWORDS` are deprecated. Since release 1.121, the RIPE Database does not accept maintainer passwords. Terraform shows a warning when you set `passwords`. Use `api_key`. A later version removes the setting.
 
 ### Fixed
 

@@ -43,9 +43,9 @@ provider "ripe" {
 
 Use an API key. Plan, validate and read calls of public objects need no credentials. A create, update or delete call fails with an error when you set no API key.
 
-The first method is an API key. Set `api_key` or the environment variable `RIPE_API_KEY`. The value is the Base64 string that RIPE shows when you make the key. The provider sends it with HTTP Basic authentication. The maintainer of each object must have an `auth` line `SSO <email>` for the RIPE NCC Access account of the key.
+Set `api_key` or the environment variable `RIPE_API_KEY`. The value is the Base64 string that RIPE shows when you make the key. The provider sends it with HTTP Basic authentication. The maintainer of each object must have an `auth` line `SSO <email>` for the RIPE NCC Access account of the key.
 
-The setting `passwords` and the environment variable `RIPE_PASSWORDS` are deprecated. The RIPE Database does not accept maintainer passwords since release 1.121. A later version of the provider removes the setting.
+The setting `passwords` and the environment variable `RIPE_PASSWORDS` are deprecated. Since release 1.121, the RIPE Database does not accept maintainer passwords. A later version of the provider removes the setting.
 
 A value in the configuration wins over the environment variable. The environment variable wins over the default.
 
@@ -74,7 +74,7 @@ An unknown credential does not cause an error at plan time. A call that needs th
 
 The `auth` attribute of `ripe_mntner` and `ripe_irt` can hold lines that you do not want in the state, for example `SSO <email>` with a personal e-mail address. Put these lines in `auth_wo`, a write-only attribute. Terraform sends it to the provider during apply and never stores it. Write-only attributes need Terraform 1.11 or later. Older versions fail only when you set a write-only attribute.
 
-Terraform cannot see a change in a write-only value. Change the number in `auth_wo_version` to update the object after you change `auth_wo`. Use `auth` for lines that are not secret, for example `SSO noc@example.net` or `PGPKEY-<id>`. Set at least one of `auth` and `auth_wo`. The server hides `auth` values on read, so the provider keeps `auth` from the state and does not compare it.
+Terraform cannot see a change in a write-only value. Change the number in `auth_wo_version` to update the object after you change `auth_wo`. Use `auth` for lines that are not secret, for example `SSO noc@example.net` or `PGPKEY-<id>`. Set at least one of `auth` and `auth_wo`. The API filters `auth` values on read, so the provider keeps `auth` from the state and does not compare it.
 
 ## Sources
 
@@ -106,6 +106,6 @@ A ROA cannot change in place. A change of `asn`, `prefix` or `max_length` delete
 - `api_key` (String, Sensitive) RIPE API key for HTTP Basic authentication. It is the Base64 string that RIPE shows when it makes the key. Defaults to the environment variable RIPE_API_KEY. Write calls need an API key.
 - `default_source` (String) Default source of the objects, for example RIPE or TEST. A resource can set its own source. Defaults to the environment variable RIPE_SOURCE, then to RIPE.
 - `endpoint` (String) Base URL of the RIPE Database REST API. It must be an https URL. Use https://rest-test.db.ripe.net for the TEST database. Defaults to the environment variable RIPE_ENDPOINT, then to https://rest.db.ripe.net.
-- `passwords` (List of String, Sensitive, Deprecated) Deprecated. Maintainer passwords. The provider sends each password with every request. Defaults to the environment variable RIPE_PASSWORDS, a comma-separated list. The RIPE Database does not accept passwords since release 1.121. Use api_key.
+- `passwords` (List of String, Sensitive, Deprecated) Maintainer passwords. The provider sends each password with every request. Defaults to the environment variable RIPE_PASSWORDS, a comma-separated list. Since release 1.121, the RIPE Database does not accept passwords. Use api_key.
 - `rpki_api_key` (String, Sensitive) API key for the RPKI Management API. An LIR administrator makes it in the LIR Portal. Defaults to the environment variable RIPE_RPKI_API_KEY. The ripe_roa resource needs it for each call.
 - `rpki_endpoint` (String) Base URL of the RIPE NCC RPKI Management API. It must be an https URL. Use https://localcert.ripe.net/api/rpki for the pilot environment. Defaults to the environment variable RIPE_RPKI_ENDPOINT, then to https://my.ripe.net/api/rpki.

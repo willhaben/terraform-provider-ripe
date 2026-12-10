@@ -177,8 +177,7 @@ ephemeral "vault_kv_secret_v2" "ripe" {
 }
 
 provider "ripe" {
-  api_key   = ephemeral.vault_kv_secret_v2.ripe.data["api_key"]
-  passwords = [ephemeral.vault_kv_secret_v2.ripe.data["password"]]
+  api_key = ephemeral.vault_kv_secret_v2.ripe.data["api_key"]
 }
 ```
 

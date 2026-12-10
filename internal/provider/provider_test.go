@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"context"
 	"errors"
 	"regexp"
 	"slices"
@@ -29,7 +28,7 @@ func TestProviderSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := srv.GetProviderSchema(context.Background(), &tfprotov6.GetProviderSchemaRequest{})
+	resp, err := srv.GetProviderSchema(t.Context(), &tfprotov6.GetProviderSchemaRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +82,7 @@ func env(m map[string]string) func(string) string {
 
 func passwordList(t *testing.T, items ...types.String) types.List {
 	t.Helper()
-	l, diags := types.ListValueFrom(context.Background(), types.StringType, items)
+	l, diags := types.ListValueFrom(t.Context(), types.StringType, items)
 	if diags.HasError() {
 		t.Fatal(diags)
 	}
@@ -103,7 +102,7 @@ func nullModel() providerModel {
 }
 
 func TestResolveSettingsEnvFallback(t *testing.T) {
-	s, diags := resolveSettings(context.Background(), nullModel(), env(map[string]string{
+	s, diags := resolveSettings(t.Context(), nullModel(), env(map[string]string{
 		envEndpoint:  "https://rest-test.db.ripe.net",
 		envSource:    "TEST",
 		envAPIKey:    "key-from-env",
@@ -129,7 +128,7 @@ func TestResolveSettingsConfigWinsOverEnv(t *testing.T) {
 	m.Source = types.StringValue("RIPE")
 	m.APIKey = types.StringValue("key-from-config")
 	m.Passwords = passwordList(t, types.StringValue("pw-config"))
-	s, diags := resolveSettings(context.Background(), m, env(map[string]string{
+	s, diags := resolveSettings(t.Context(), m, env(map[string]string{
 		envEndpoint:  "https://rest-test.db.ripe.net",
 		envSource:    "TEST",
 		envAPIKey:    "key-from-env",
@@ -148,13 +147,13 @@ func TestResolveSettingsConfigWinsOverEnv(t *testing.T) {
 
 func TestResolveSettingsRejectsInvalidEndpoint(t *testing.T) {
 	// The endpoint from the environment gets the same check as the one from the configuration.
-	_, diags := resolveSettings(context.Background(), nullModel(), env(map[string]string{envEndpoint: "http://example.net"}))
+	_, diags := resolveSettings(t.Context(), nullModel(), env(map[string]string{envEndpoint: "http://example.net"}))
 	if !diags.HasError() {
 		t.Error("want an error for an http endpoint")
 	}
 	m := nullModel()
 	m.Endpoint = types.StringValue("ftp://example.net")
-	_, diags = resolveSettings(context.Background(), m, env(nil))
+	_, diags = resolveSettings(t.Context(), m, env(nil))
 	if !diags.HasError() {
 		t.Error("want an error for an ftp endpoint")
 	}
@@ -163,7 +162,7 @@ func TestResolveSettingsRejectsInvalidEndpoint(t *testing.T) {
 func TestResolveSettingsUnknownPasswordElement(t *testing.T) {
 	m := nullModel()
 	m.Passwords = passwordList(t, types.StringValue("known"), types.StringUnknown())
-	s, diags := resolveSettings(context.Background(), m, env(map[string]string{envPasswords: "from-env"}))
+	s, diags := resolveSettings(t.Context(), m, env(map[string]string{envPasswords: "from-env"}))
 	if diags.HasError() {
 		t.Fatal(diags)
 	}
@@ -182,7 +181,7 @@ func configureWith(t *testing.T, endpoint, apiKey, passwords tftypes.Value) (*pr
 // configureWithRPKI runs Configure with raw provider values, including the RPKI settings.
 func configureWithRPKI(t *testing.T, rpkiEndpoint, rpkiAPIKey, endpoint, apiKey, passwords tftypes.Value) (*providerData, diag.Diagnostics) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	p := &ripeProvider{version: "test"}
 	var sr provider.SchemaResponse
 	p.Schema(ctx, provider.SchemaRequest{}, &sr)
@@ -418,7 +417,7 @@ resource "ripe_aut_num" "test" {
 }
 
 func TestResolveRPKISettings(t *testing.T) {
-	s, diags := resolveSettings(context.Background(), nullModel(), env(map[string]string{
+	s, diags := resolveSettings(t.Context(), nullModel(), env(map[string]string{
 		envRPKIEndpoint: "https://localcert.ripe.net/api/rpki",
 		envRPKIAPIKey:   "rpki-key",
 	}))
@@ -431,14 +430,14 @@ func TestResolveRPKISettings(t *testing.T) {
 
 	m := nullModel()
 	m.RPKIEndpoint = types.StringValue("http://localcert.ripe.net/api/rpki")
-	if _, diags := resolveSettings(context.Background(), m, env(nil)); !diags.HasError() {
+	if _, diags := resolveSettings(t.Context(), m, env(nil)); !diags.HasError() {
 		t.Error("an http RPKI endpoint must fail")
 	}
 
 	m = nullModel()
 	m.RPKIAPIKey = types.StringUnknown()
 	m.RPKIEndpoint = types.StringUnknown()
-	s, diags = resolveSettings(context.Background(), m, env(map[string]string{envRPKIAPIKey: "from-env"}))
+	s, diags = resolveSettings(t.Context(), m, env(map[string]string{envRPKIAPIKey: "from-env"}))
 	if diags.HasError() {
 		t.Fatal(diags)
 	}

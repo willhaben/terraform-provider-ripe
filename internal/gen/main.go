@@ -10,7 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -78,7 +78,7 @@ func generate(dir string) ([]byte, error) {
 		}
 		specs = append(specs, spec)
 	}
-	sort.Slice(specs, func(i, j int) bool { return specs[i].RipeType < specs[j].RipeType })
+	slices.SortFunc(specs, func(a, b objectSpec) int { return strings.Compare(a.RipeType, b.RipeType) })
 	return render(specs)
 }
 

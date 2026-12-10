@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"testing"
 )
 
@@ -22,7 +22,7 @@ func TestGeneratedSpecsMatchTemplates(t *testing.T) {
 		types[i] = s.RipeType
 		byType[s.RipeType] = s
 	}
-	if !sort.StringsAreSorted(types) {
+	if !slices.IsSorted(types) {
 		t.Errorf("specs not sorted by type: %v", types)
 	}
 	for _, f := range files {

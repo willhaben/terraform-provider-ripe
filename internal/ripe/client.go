@@ -278,8 +278,7 @@ func decode(w wireObject) *Object {
 
 // transportError drops the request URL from net/http errors, because it can hold passwords.
 func (c *Client) transportError(method, path string, err error) error {
-	var uerr *url.Error
-	if errors.As(err, &uerr) {
+	if uerr, ok := errors.AsType[*url.Error](err); ok {
 		err = uerr.Err
 	}
 	return c.redact(fmt.Sprintf("ripe: %s %s: %v", method, path, err))

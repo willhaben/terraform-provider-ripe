@@ -51,7 +51,7 @@ func TestGet(t *testing.T) {
 		_, _ = io.WriteString(w, okBody)
 	}, nil)
 
-	obj, err := c.Get(context.Background(), "", "aut-num", "AS64500")
+	obj, err := c.Get(t.Context(), "", "aut-num", "AS64500")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestCreateBodyShape(t *testing.T) {
 		_, _ = io.WriteString(w, okBody)
 	}, withKey)
 
-	obj, err := c.Create(context.Background(), Object{
+	obj, err := c.Create(t.Context(), Object{
 		Type: "aut-num",
 		Attributes: []Attribute{
 			{Name: "aut-num", Value: "AS64500"},
@@ -111,7 +111,7 @@ func TestCreateExplicitSource(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, withKey)
-	if _, err := c.Create(context.Background(), Object{Type: "aut-num", Source: "OTHER"}); err != nil {
+	if _, err := c.Create(t.Context(), Object{Type: "aut-num", Source: "OTHER"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -123,7 +123,7 @@ func TestUpdate(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, withKey)
-	if _, err := c.Update(context.Background(), "AS-FOO", Object{Type: "as-set"}); err != nil {
+	if _, err := c.Update(t.Context(), "AS-FOO", Object{Type: "as-set"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -138,7 +138,7 @@ func TestDelete(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, withKey)
-	if err := c.Delete(context.Background(), "", "aut-num", "AS64500", "no longer & needed"); err != nil {
+	if err := c.Delete(t.Context(), "", "aut-num", "AS64500", "no longer & needed"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -150,7 +150,7 @@ func TestAPIKeyHeader(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, func(cfg *Config) { cfg.APIKey = "QUJDOjEyMw==" })
-	if _, err := c.Get(context.Background(), "", "aut-num", "AS64500"); err != nil {
+	if _, err := c.Get(t.Context(), "", "aut-num", "AS64500"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -167,7 +167,7 @@ func TestPasswordQueryParams(t *testing.T) {
 		_, _ = io.WriteString(w, okBody)
 	}, func(cfg *Config) { cfg.Passwords = []string{"s3cr&t", "other pw"} })
 
-	ctx := context.Background()
+	ctx := t.Context()
 	if _, err := c.Create(ctx, Object{Type: "aut-num"}); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestPathEscaping(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, nil)
-	if _, err := c.Get(context.Background(), "", "route", "192.0.2.0/24AS64500"); err != nil {
+	if _, err := c.Get(t.Context(), "", "route", "192.0.2.0/24AS64500"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -196,12 +196,11 @@ func TestNotFound(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[{"severity":"Error","text":"ERROR:101: no such entry found"}]}}`)
 	}, nil)
-	_, err := c.Get(context.Background(), "", "aut-num", "AS1")
+	_, err := c.Get(t.Context(), "", "aut-num", "AS1")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
-	var apiErr *APIError
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != 404 {
+	if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.StatusCode != 404 {
 		t.Errorf("err = %#v", err)
 	}
 }
@@ -214,7 +213,7 @@ func TestErrorMessageFormatting(t *testing.T) {
 {"severity":"Warning","text":"Warning only %s","args":[{"value":"x"}]},
 {"severity":"Error","text":"100%% sure about %s","args":[{"value":"this"}]}]}}`)
 	}, withKey)
-	_, err := c.Create(context.Background(), Object{Type: "aut-num"})
+	_, err := c.Create(t.Context(), Object{Type: "aut-num"})
 	if err == nil {
 		t.Fatal("want error")
 	}
@@ -249,7 +248,7 @@ func TestRetryOn503ThenSuccess(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, withKey)
-	_, err := c.Create(context.Background(), Object{Type: "aut-num", Attributes: []Attribute{{Name: "aut-num", Value: "AS1"}}})
+	_, err := c.Create(t.Context(), Object{Type: "aut-num", Attributes: []Attribute{{Name: "aut-num", Value: "AS1"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,9 +263,8 @@ func TestRetryGivesUpAfterThreeTries(t *testing.T) {
 		calls.Add(1)
 		w.WriteHeader(http.StatusTooManyRequests)
 	}, nil)
-	_, err := c.Get(context.Background(), "", "aut-num", "AS1")
-	var apiErr *APIError
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != 429 {
+	_, err := c.Get(t.Context(), "", "aut-num", "AS1")
+	if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.StatusCode != 429 {
 		t.Fatalf("err = %v", err)
 	}
 	if got := calls.Load(); got != 3 {
@@ -280,7 +278,7 @@ func TestNoRetryOn4xx(t *testing.T) {
 		calls.Add(1)
 		w.WriteHeader(http.StatusForbidden)
 	}, nil)
-	if _, err := c.Get(context.Background(), "", "aut-num", "AS1"); err == nil {
+	if _, err := c.Get(t.Context(), "", "aut-num", "AS1"); err == nil {
 		t.Fatal("want error")
 	}
 	if got := calls.Load(); got != 1 {
@@ -289,7 +287,7 @@ func TestNoRetryOn4xx(t *testing.T) {
 }
 
 func TestRetryStopsOnContextCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		cancel()
 		w.WriteHeader(http.StatusBadGateway)
@@ -320,7 +318,7 @@ func TestPasswordRedaction(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[{"severity":"Error","text":"bad %s and `+key+`","args":[{"value":"`+pw+`"}]}]}}`)
 		}, mod)
-		_, err := c.Get(context.Background(), "", "aut-num", "AS1")
+		_, err := c.Get(t.Context(), "", "aut-num", "AS1")
 		check(t, err)
 		if !strings.Contains(err.Error(), redacted) {
 			t.Errorf("error %q lacks the redaction marker", err)
@@ -332,17 +330,17 @@ func TestPasswordRedaction(t *testing.T) {
 		base := srv.URL
 		srv.Close()
 		c := New(Config{BaseURL: base, Source: "TEST", Passwords: []string{pw}, APIKey: key, RetryWait: time.Millisecond})
-		_, err := c.Get(context.Background(), "", "aut-num", "AS1")
+		_, err := c.Get(t.Context(), "", "aut-num", "AS1")
 		check(t, err)
 	})
 }
 
 func TestEmptyArguments(t *testing.T) {
 	c := New(Config{})
-	if _, err := c.Get(context.Background(), "", "", "x"); err == nil {
+	if _, err := c.Get(t.Context(), "", "", "x"); err == nil {
 		t.Error("empty type: want error")
 	}
-	if _, err := c.Get(context.Background(), "", "aut-num", ""); err == nil {
+	if _, err := c.Get(t.Context(), "", "aut-num", ""); err == nil {
 		t.Error("empty key: want error")
 	}
 }
@@ -358,7 +356,7 @@ func TestWriteWithoutCredentials(t *testing.T) {
 	c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
 		t.Error("the client must not send a request without credentials")
 	}, nil)
-	ctx := context.Background()
+	ctx := t.Context()
 	if _, err := c.Create(ctx, Object{Type: "aut-num"}); !errors.Is(err, ErrNoCredentials) {
 		t.Errorf("Create error = %v", err)
 	}
@@ -390,7 +388,7 @@ func TestSourceInURLAndBody(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, withKey)
-	ctx := context.Background()
+	ctx := t.Context()
 	if _, err := c.Get(ctx, "OTHER", "aut-num", "AS1"); err != nil {
 		t.Fatal(err)
 	}

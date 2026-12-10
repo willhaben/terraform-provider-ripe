@@ -89,13 +89,17 @@ type fakeRIPE struct {
 	echoPassword bool
 	// unmatchedKey makes the fake filter mntner and irt objects on read, as RIPE does for an API key that does not match.
 	unmatchedKey bool
+	// lag is the number of GET requests that answer 404 for a new object, as RIPE does for up to 10 seconds after a write.
+	lag int
+	// hidden counts the GET requests that still answer 404 for each stored key.
+	hidden map[string]int
 	// warning is a Warning message that the fake adds to each successful answer.
 	warning string
 }
 
 func newFakeRIPE(t *testing.T) *fakeRIPE {
 	t.Helper()
-	f := &fakeRIPE{t: t, objects: map[string][]ripe.Attribute{}, usedKeys: map[string]bool{}, specs: map[string]ObjectSpec{}}
+	f := &fakeRIPE{t: t, objects: map[string][]ripe.Attribute{}, hidden: map[string]int{}, usedKeys: map[string]bool{}, specs: map[string]ObjectSpec{}}
 	for _, s := range generatedSpecs {
 		f.specs[s.RipeType] = s
 	}
@@ -269,11 +273,25 @@ func (f *fakeRIPE) handleGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	attrs := f.storedIn(r.PathValue("source"), spec.RipeType, r.PathValue("key"))
+	if attrs != nil && f.consumeLag(storeKey(r.PathValue("source"), spec.RipeType, r.PathValue("key"))) {
+		attrs = nil
+	}
 	if attrs == nil {
 		writeFakeError(w, http.StatusNotFound, "ERROR:101: no entries found")
 		return
 	}
 	f.writeObject(w, r.PathValue("source"), spec, attrs, f.filtersSource(r, spec))
+}
+
+// consumeLag reports whether this GET request still sees no object, and counts it.
+func (f *fakeRIPE) consumeLag(key string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.hidden[key] > 0 {
+		f.hidden[key]--
+		return true
+	}
+	return false
 }
 
 // readBody decodes and normalises the request object. It writes an error and returns nil on failure.
@@ -371,6 +389,7 @@ func (f *fakeRIPE) handleCreate(w http.ResponseWriter, r *http.Request) {
 	reused := reuseKey != "" && !exists && (f.usedKeys[reuseKey] || f.sharedKeyExists(r.PathValue("source"), spec.RipeType, f.keyOf(spec, attrs)))
 	if !exists && !reused {
 		f.objects[k] = attrs
+		f.hidden[k] = f.lag
 		if reuseKey != "" {
 			f.usedKeys[reuseKey] = true
 		}

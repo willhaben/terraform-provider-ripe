@@ -18,6 +18,7 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ### Fixed
 
+- A refresh right after a create no longer removes the new resource from the state. RIPE can need up to 10 seconds to show a new object in a lookup. A 404 in the first 15 seconds after a create now makes the provider look again once per second before it treats the object as gone.
 - A create no longer retries after a connection error or a 5xx answer. RIPE can finish the create anyway, and the retry failed with 409 and left an object that is not in the state. The error now says that the object may exist and that you can import it.
 - The refresh no longer shows drift for values that RIPE converts: NFC form, a soft hyphen, a non-break space, and the trailing dot of an `nserver` host.
 - The drift check now keeps the case of free-text attributes such as `descr`, `remarks`, `address`, `org_name`, `person`, `role` and `certif`. Before, a change of case in them did not show as drift.

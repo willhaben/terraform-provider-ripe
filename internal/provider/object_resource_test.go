@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -122,6 +123,30 @@ func TestResourceAutNumLifecycle(t *testing.T) {
 				Config:             autNumConfig("EXAMPLE-AS", "changed"),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+}
+
+// TestResourceLookupLag checks that a lookup right after a write does not drop the resource, while RIPE does not show the object yet.
+func TestResourceLookupLag(t *testing.T) {
+	lookupLagPoll = time.Millisecond
+	t.Cleanup(func() { lookupLagPoll = time.Second })
+	f := newFakeRIPE(t)
+	f.lag = 3
+	const name = "ripe_aut_num.test"
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				// The refresh and the plan after the apply see 404 three times. The resource must stay.
+				Config: autNumConfig("EXAMPLE-AS", "one"),
+				Check:  resource.TestCheckResourceAttr(name, "id", "AS64500"),
+			},
+			{
+				Config:   autNumConfig("EXAMPLE-AS", "one"),
+				PlanOnly: true,
 			},
 		},
 	})

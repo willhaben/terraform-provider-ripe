@@ -2,10 +2,12 @@ package provider
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -19,6 +21,16 @@ const deleteReason = "Deleted by terraform-provider-ripe"
 
 // routeKeyPattern matches a route id: a prefix (group 1) followed by an AS number such as AS64500 (group 2), in any case.
 var routeKeyPattern = regexp.MustCompile(`(?i)^(.+?)(AS[0-9]+)$`)
+
+// writtenAtKey is the private state key that holds the time of the create. It holds no credential.
+const writtenAtKey = "written_at"
+
+var (
+	// lookupLagWindow is how long RIPE can need to show a change in a lookup. Tests shorten it.
+	lookupLagWindow = 15 * time.Second
+	// lookupLagPoll is the wait between two lookups while a written object is not visible yet.
+	lookupLagPoll = time.Second
+)
 
 var (
 	_ resource.Resource                   = &objectResource{}
@@ -180,6 +192,7 @@ func (r *objectResource) Create(ctx context.Context, req resource.CreateRequest,
 	fillUnknown(r.spec, vals, obj)
 	resp.State.Raw = req.Plan.Raw.Copy()
 	resp.Diagnostics.Append(writeValues(ctx, &resp.State, vals)...)
+	markWritten(ctx, resp.Private, &resp.Diagnostics)
 }
 
 func (r *objectResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -198,7 +211,13 @@ func (r *objectResource) Read(ctx context.Context, req resource.ReadRequest, res
 		return
 	}
 
-	obj, err := c.Get(ctx, r.sourceOf(prior), r.spec.RipeType, id.ValueString())
+	source := r.sourceOf(prior)
+	obj, err := c.Get(ctx, source, r.spec.RipeType, id.ValueString())
+	if errors.Is(err, ripe.ErrNotFound) {
+		obj, err = waitForWrite(ctx, req.Private, func() (*ripe.Object, error) {
+			return c.Get(ctx, source, r.spec.RipeType, id.ValueString())
+		})
+	}
 	if errors.Is(err, ripe.ErrNotFound) {
 		resp.State.RemoveResource(ctx)
 		return
@@ -258,6 +277,45 @@ func (r *objectResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	addRipeWarnings(&resp.Diagnostics, warnings)
 	if err != nil && !errors.Is(err, ripe.ErrNotFound) {
 		resp.Diagnostics.AddError(fmt.Sprintf("Cannot delete %s object %q", r.spec.RipeType, id.ValueString()), err.Error())
+	}
+}
+
+type privateStore interface {
+	GetKey(ctx context.Context, key string) ([]byte, diag.Diagnostics)
+	SetKey(ctx context.Context, key string, value []byte) diag.Diagnostics
+}
+
+// markWritten stores the time of a create, because RIPE can need up to 10 seconds to show the change in a lookup.
+func markWritten(ctx context.Context, p privateStore, diags *diag.Diagnostics) {
+	b, err := json.Marshal(time.Now().UTC())
+	if err != nil {
+		diags.AddError("Cannot store the write time", err.Error())
+		return
+	}
+	diags.Append(p.SetKey(ctx, writtenAtKey, b)...)
+}
+
+// waitForWrite looks again while a create of the last lookupLagWindow can still be invisible. A 404 long after a create is real, so it comes back at once.
+func waitForWrite(ctx context.Context, p privateStore, get func() (*ripe.Object, error)) (*ripe.Object, error) {
+	b, _ := p.GetKey(ctx, writtenAtKey)
+	var at time.Time
+	if len(b) == 0 || json.Unmarshal(b, &at) != nil {
+		return nil, ripe.ErrNotFound
+	}
+	deadline := at.Add(lookupLagWindow)
+	for {
+		if !time.Now().Before(deadline) {
+			return nil, ripe.ErrNotFound
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(lookupLagPoll):
+		}
+		obj, err := get()
+		if !errors.Is(err, ripe.ErrNotFound) {
+			return obj, err
+		}
 	}
 }
 

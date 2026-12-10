@@ -33,12 +33,23 @@ func normalise(s string) string {
 	return strings.ToLower(strings.Join(strings.Fields(s), " "))
 }
 
+// filteredComment is the end-of-line comment that RIPE adds to source when it filters an object on read.
+const filteredComment = "Filtered"
+
+// apiComment returns the end-of-line comment of an attribute. It drops the Filtered mark on source, because it is not part of the value.
+func apiComment(a ripe.Attribute) string {
+	if a.Name == sourceAttr && a.Comment == filteredComment {
+		return ""
+	}
+	return a.Comment
+}
+
 // apiValue puts an end-of-line comment back into the value, as the user writes it.
 func apiValue(a ripe.Attribute) string {
-	if a.Comment == "" {
-		return a.Value
+	if c := apiComment(a); c != "" {
+		return a.Value + " # " + c
 	}
-	return a.Value + " # " + a.Comment
+	return a.Value
 }
 
 // readValues reads every spec attribute and the id from a plan, state or config.

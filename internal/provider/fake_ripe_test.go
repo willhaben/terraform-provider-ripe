@@ -79,6 +79,8 @@ type fakeRIPE struct {
 	specs   map[string]ObjectSpec
 	// echoPassword makes the 401 error text hold the rejected password, to test redaction.
 	echoPassword bool
+	// unmatchedKey makes the fake filter mntner and irt objects on read, as RIPE does for an API key that does not match.
+	unmatchedKey bool
 }
 
 func newFakeRIPE(t *testing.T) *fakeRIPE {
@@ -197,13 +199,25 @@ func (f *fakeRIPE) checkRequest(w http.ResponseWriter, r *http.Request, write bo
 	return spec, true
 }
 
-func (f *fakeRIPE) writeObject(w http.ResponseWriter, source string, spec ObjectSpec, attrs []ripe.Attribute) {
+// filtersSource reports whether RIPE filters the object on read: the request has no credential, or its key does not match.
+func (f *fakeRIPE) filtersSource(r *http.Request, spec ObjectSpec) bool {
+	if spec.RipeType != "mntner" && spec.RipeType != "irt" {
+		return false
+	}
+	authed := r.Header.Get("Authorization") != "" || r.URL.Query().Get("password") == "secret"
+	return f.unmatchedKey || !authed
+}
+
+func (f *fakeRIPE) writeObject(w http.ResponseWriter, source string, spec ObjectSpec, attrs []ripe.Attribute, filterSource bool) {
 	obj := fakeObject{Type: spec.RipeType, PrimaryKey: &fakeAttrs{}}
 	obj.Source.ID = source
 	for _, a := range attrs {
 		if a.Name == "auth" && a.Value != "" {
 			// The API hides auth values. It keeps the first word, for example MD5-PW or SSO.
 			a = ripe.Attribute{Name: a.Name, Value: strings.Fields(a.Value)[0], Comment: "Filtered"}
+		}
+		if a.Name == sourceAttr && filterSource {
+			a.Comment = "Filtered"
 		}
 		obj.Attributes.Attribute = append(obj.Attributes.Attribute, fakeAttr(a))
 	}
@@ -231,7 +245,7 @@ func (f *fakeRIPE) handleGet(w http.ResponseWriter, r *http.Request) {
 		writeFakeError(w, http.StatusNotFound, "ERROR:101: no entries found")
 		return
 	}
-	f.writeObject(w, r.PathValue("source"), spec, attrs)
+	f.writeObject(w, r.PathValue("source"), spec, attrs, f.filtersSource(r, spec))
 }
 
 // readBody decodes and normalises the request object. It writes an error and returns nil on failure.
@@ -328,7 +342,7 @@ func (f *fakeRIPE) handleCreate(w http.ResponseWriter, r *http.Request) {
 		writeFakeError(w, http.StatusBadRequest, "Enforced new keyword specified, but the object already exists in the database")
 		return
 	}
-	f.writeObject(w, r.PathValue("source"), spec, attrs)
+	f.writeObject(w, r.PathValue("source"), spec, attrs, false)
 }
 
 func (f *fakeRIPE) handleUpdate(w http.ResponseWriter, r *http.Request) {
@@ -363,7 +377,7 @@ func (f *fakeRIPE) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeFakeError(w, http.StatusNotFound, "ERROR:101: no entries found")
 		return
 	}
-	f.writeObject(w, r.PathValue("source"), spec, attrs)
+	f.writeObject(w, r.PathValue("source"), spec, attrs, false)
 }
 
 func (f *fakeRIPE) handleDelete(w http.ResponseWriter, r *http.Request) {
@@ -384,5 +398,5 @@ func (f *fakeRIPE) handleDelete(w http.ResponseWriter, r *http.Request) {
 		writeFakeError(w, http.StatusNotFound, "ERROR:101: no entries found")
 		return
 	}
-	f.writeObject(w, r.PathValue("source"), spec, attrs)
+	f.writeObject(w, r.PathValue("source"), spec, attrs, false)
 }

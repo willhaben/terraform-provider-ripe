@@ -299,3 +299,21 @@ func TestRoaDataSourceMissingKey(t *testing.T) {
 		}},
 	})
 }
+
+func TestTypedDataSourceFilteredSource(t *testing.T) {
+	clearProviderEnv(t)
+	f := newFakeRIPE(t)
+	f.seed(fakeSource, "mntner", "EXAMPLE-MNT",
+		ripe.Attribute{Name: "mntner", Value: "EXAMPLE-MNT"},
+		ripe.Attribute{Name: "source", Value: fakeSource},
+	)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factoriesWith(ripe.Config{Source: fakeSource}),
+		Steps: []resource.TestStep{{
+			Config: `data "ripe_mntner" "test" {
+  mntner = "EXAMPLE-MNT"
+}`,
+			Check: resource.TestCheckResourceAttr("data.ripe_mntner.test", "source", fakeSource),
+		}},
+	})
+}

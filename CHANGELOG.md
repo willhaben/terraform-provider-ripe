@@ -8,6 +8,7 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ### Fixed
 
+- A `ripe_mntner` or `ripe_irt` no longer plans a replace when the API key does not match the maintainer. RIPE then adds the comment `Filtered` to `source`, and the provider now ignores it. The data source `ripe_object` also drops this comment.
 - A `ripe_key_cert` with `key_cert = "AUTO-1"` no longer plans a replace after the first refresh. The key `X509-<n>` from the server stays in `id`, and the configured value stays in the state.
 - An AUTO key with letters after the digits, for example `AUTO-1JS`, is now accepted for `nic_hdl` and `organisation`, and does not plan a replace.
 

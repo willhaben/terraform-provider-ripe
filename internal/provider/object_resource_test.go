@@ -401,3 +401,34 @@ resource "ripe_key_cert" "x509" {
 		},
 	})
 }
+
+func TestResourceMntnerFilteredSource(t *testing.T) {
+	f := newFakeRIPE(t)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				Config: mntnerConfig("$1$salt$hash", 1),
+			},
+			{
+				// RIPE adds the comment Filtered to source on read. The refresh must not plan a replace.
+				PreConfig: func() { f.unmatchedKey = true },
+				Config:    mntnerConfig("$1$salt$hash", 1),
+				PlanOnly:  true,
+			},
+			{
+				Config: mntnerConfig("$1$salt$hash", 1),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("ripe_mntner.test", "source", fakeSource),
+					checkStateHasNo("Filtered"),
+				),
+			},
+			{
+				PreConfig: func() { f.unmatchedKey = false },
+				Config:    mntnerConfig("$1$salt$hash", 1),
+				PlanOnly:  true,
+			},
+		},
+	})
+}

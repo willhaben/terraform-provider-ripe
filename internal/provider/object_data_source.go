@@ -136,7 +136,7 @@ func (d *objectDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 		items[i] = types.ObjectValueMust(attributeType.AttrTypes, map[string]attr.Value{
 			"name":    types.StringValue(a.Name),
 			"value":   types.StringValue(a.Value),
-			"comment": types.StringValue(a.Comment),
+			"comment": types.StringValue(apiComment(a)),
 		})
 	}
 	pk := key

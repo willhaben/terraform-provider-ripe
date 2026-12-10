@@ -12,7 +12,7 @@ Write all text in ASD-STE100 Simplified Technical English. This includes docs, s
 
 Comments are single-line. They explain why, not what. Skip comments on self-explanatory code. Always describe what a regex matches. A comment describes the code as it is now. Write history in the commit message, not in a comment. Do not keep commented-out code.
 
-Write modern Go for the version in `go.mod`. If your tool has the JetBrains Modern Go Guidelines (`use-modern-go`), check each Go file with it before you edit it. Keep existing `encoding/json` code. Use `encoding/json/v2` for new JSON code. Use the latest HashiCorp libraries. Do not hand-write per-type code that the generator can make.
+Write modern Go for the version in `go.mod`. If your tool has the JetBrains Modern Go Guidelines (`use-modern-go`), check each Go file with it before you edit it. Check each changed Go file with it again as the last step before the commit. Keep existing `encoding/json` code. Use `encoding/json/v2` for new JSON code. Use the latest HashiCorp libraries. Do not hand-write per-type code that the generator can make.
 
 Before each commit, run `go generate ./... && go build ./... && go vet ./... && go test ./...`. Then run `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run` and `make docs`. After that, `git status` must show no uncommitted change, because CI fails on it. Do not run acceptance tests (`TF_ACC=1`). The user runs them.
 
@@ -47,7 +47,7 @@ The schema has every template attribute. `TestSpecCoverage` fails on a missing o
 
 The key attributes `person.nic-hdl`, `role.nic-hdl` and `organisation.organisation` are Optional and Computed. If the user does not set them, the provider sends `AUTO-1` and stores the key from the server. A configured `AUTO-n` stays in the state. An `AUTO-n` can have letters after the digits, for example `AUTO-1JS`. Update then sends the `id` in its place. `key-cert.key-cert` also accepts `AUTO-1` for an X.509 certificate, and RIPE makes the key `X509-<n>`. It stays Required and has no `AUTO-1` default, because a PGP key-cert needs a real `PGPKEY-<id>`. After an import, `AUTO-1` in the configuration plans a replace.
 
-On create and update, the provider writes the planned values to the state. It takes only computed values from the response. On read, it rebuilds `value # comment` and normalises the API value and the state value (trim, collapse whitespace, lowercase). If they are equal, it keeps the state value. If not, it stores the API value, so real drift shows. Lists compare item by item in order.
+On create and update, the provider writes the planned values to the state. It takes only computed values from the response. On read, it rebuilds `value # comment`. It drops the comment `Filtered` on `source`, because RIPE adds it when it filters an object, and it is not part of the value. It normalises the API value and the state value (trim, collapse whitespace, lowercase). If they are equal, it keeps the state value. If not, it stores the API value, so real drift shows. Lists compare item by item in order.
 
 `mntner.auth` and `irt.auth` are Optional and Sensitive. Each has the write-only companions `auth_wo` (list) and `auth_wo_version` (number). A change of `auth_wo_version` plans an in-place update. A config validator needs at least one of `auth` and `auth_wo`. Create and update send `auth` lines first, then `auth_wo` lines from the configuration. Read keeps `auth` from the state and never compares it. Import sets `auth` to null and gives a warning.
 

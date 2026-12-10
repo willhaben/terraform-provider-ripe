@@ -102,3 +102,25 @@ func TestObjectDataSourceWithoutCredentials(t *testing.T) {
 		}},
 	})
 }
+
+func TestObjectDataSourceFilteredSource(t *testing.T) {
+	clearProviderEnv(t)
+	f := newFakeRIPE(t)
+	f.seed(fakeSource, "mntner", "EXAMPLE-MNT",
+		ripe.Attribute{Name: "mntner", Value: "EXAMPLE-MNT"},
+		ripe.Attribute{Name: "source", Value: fakeSource},
+	)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factoriesWith(ripe.Config{Source: fakeSource}),
+		Steps: []resource.TestStep{{
+			Config: `data "ripe_object" "test" {
+  type = "mntner"
+  key  = "EXAMPLE-MNT"
+}`,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("data.ripe_object.test", "attributes.1.value", fakeSource),
+				resource.TestCheckResourceAttr("data.ripe_object.test", "attributes.1.comment", ""),
+			),
+		}},
+	})
+}

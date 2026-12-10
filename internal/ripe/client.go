@@ -84,41 +84,63 @@ func New(cfg Config) *Client {
 	return c
 }
 
-// Get reads one object, unfiltered. It returns ErrNotFound for a 404 answer.
-func (c *Client) Get(ctx context.Context, objType, key string) (*Object, error) {
-	return c.do(ctx, http.MethodGet, objType, key, "unfiltered", nil)
+// Get reads one object, unfiltered. An empty source means the client source. It returns ErrNotFound for a 404 answer.
+func (c *Client) Get(ctx context.Context, source, objType, key string) (*Object, error) {
+	return c.do(ctx, http.MethodGet, c.sourceOr(source), objType, key, "unfiltered", nil)
 }
 
-// Create writes a new object. obj.Source defaults to the client source.
+// Create writes a new object. The URL and the body both use obj.Source, which defaults to the client source.
+// It returns ErrNoCredentials when the client has no credentials.
 func (c *Client) Create(ctx context.Context, obj Object) (*Object, error) {
-	body, err := c.encode(obj)
+	if !c.HasCredentials() {
+		return nil, ErrNoCredentials
+	}
+	source := c.sourceOr(obj.Source)
+	body, err := c.encode(source, obj)
 	if err != nil {
 		return nil, err
 	}
-	return c.do(ctx, http.MethodPost, obj.Type, "", "", body)
+	return c.do(ctx, http.MethodPost, source, obj.Type, "", "", body)
 }
 
-// Update replaces the object that has the given primary key.
+// Update replaces the object that has the given primary key. The URL and the body both use obj.Source,
+// which defaults to the client source. It returns ErrNoCredentials when the client has no credentials.
 func (c *Client) Update(ctx context.Context, key string, obj Object) (*Object, error) {
-	body, err := c.encode(obj)
+	if !c.HasCredentials() {
+		return nil, ErrNoCredentials
+	}
+	source := c.sourceOr(obj.Source)
+	body, err := c.encode(source, obj)
 	if err != nil {
 		return nil, err
 	}
-	return c.do(ctx, http.MethodPut, obj.Type, key, "", body)
+	return c.do(ctx, http.MethodPut, source, obj.Type, key, "", body)
 }
 
-// Delete removes the object that has the given primary key.
-func (c *Client) Delete(ctx context.Context, objType, key, reason string) error {
+// Delete removes the object that has the given primary key. An empty source means the client source.
+// It returns ErrNoCredentials when the client has no credentials.
+func (c *Client) Delete(ctx context.Context, source, objType, key, reason string) error {
+	if !c.HasCredentials() {
+		return ErrNoCredentials
+	}
 	extra := url.Values{"reason": {reason}}.Encode()
-	_, err := c.do(ctx, http.MethodDelete, objType, key, extra, nil)
+	_, err := c.do(ctx, http.MethodDelete, c.sourceOr(source), objType, key, extra, nil)
 	return err
 }
 
-func (c *Client) encode(obj Object) ([]byte, error) {
-	source := obj.Source
+// HasCredentials reports whether the client has an API key or a maintainer password.
+func (c *Client) HasCredentials() bool {
+	return c.apiKey != "" || len(c.passwords) > 0
+}
+
+func (c *Client) sourceOr(source string) string {
 	if source == "" {
-		source = c.source
+		return c.source
 	}
+	return source
+}
+
+func (c *Client) encode(source string, obj Object) ([]byte, error) {
 	var body wireRequest
 	body.Objects.Object = []wireObject{{
 		Source:     wireSource{ID: source},
@@ -128,8 +150,8 @@ func (c *Client) encode(obj Object) ([]byte, error) {
 }
 
 // endpoint returns the full URL and the path without query, for error messages.
-func (c *Client) endpoint(objType, key string) (string, string) {
-	path := "/" + url.PathEscape(c.source) + "/" + url.PathEscape(objType)
+func (c *Client) endpoint(source, objType, key string) (string, string) {
+	path := "/" + url.PathEscape(source) + "/" + url.PathEscape(objType)
 	if key != "" {
 		path += "/" + url.PathEscape(key)
 	}
@@ -147,14 +169,14 @@ func (c *Client) query(extra string) string {
 	return strings.Join(parts, "&")
 }
 
-func (c *Client) do(ctx context.Context, method, objType, key, extraQuery string, body []byte) (*Object, error) {
+func (c *Client) do(ctx context.Context, method, source, objType, key, extraQuery string, body []byte) (*Object, error) {
 	if objType == "" {
 		return nil, errors.New("ripe: object type is empty")
 	}
 	if method != http.MethodPost && key == "" {
 		return nil, errors.New("ripe: object key is empty")
 	}
-	target, path := c.endpoint(objType, key)
+	target, path := c.endpoint(source, objType, key)
 	if q := c.query(extraQuery); q != "" {
 		target += "?" + q
 	}

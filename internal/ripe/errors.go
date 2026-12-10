@@ -10,6 +10,9 @@ import (
 // ErrNotFound is returned when the API answers 404.
 var ErrNotFound = errors.New("ripe: object not found")
 
+// ErrNoCredentials is returned for a write call when the client has neither an API key nor a password.
+var ErrNoCredentials = errors.New("ripe: no credentials for a write call: set api_key or passwords in the provider configuration, or set RIPE_API_KEY or RIPE_PASSWORDS")
+
 // Message is one entry of the API errormessages list.
 type Message struct {
 	Severity string

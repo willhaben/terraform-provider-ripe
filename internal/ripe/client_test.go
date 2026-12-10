@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -30,6 +31,9 @@ func newTestClient(t *testing.T, h http.HandlerFunc, mod func(*Config)) *Client 
 	return New(cfg)
 }
 
+// withKey gives the client a credential, because write calls need one.
+func withKey(cfg *Config) { cfg.APIKey = "QUJD" }
+
 func TestGet(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/TEST/aut-num/AS64500" || r.URL.RawQuery != "unfiltered" {
@@ -47,7 +51,7 @@ func TestGet(t *testing.T) {
 		_, _ = io.WriteString(w, okBody)
 	}, nil)
 
-	obj, err := c.Get(context.Background(), "aut-num", "AS64500")
+	obj, err := c.Get(context.Background(), "", "aut-num", "AS64500")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +83,7 @@ func TestCreateBodyShape(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, okBody)
-	}, nil)
+	}, withKey)
 
 	obj, err := c.Create(context.Background(), Object{
 		Type: "aut-num",
@@ -106,7 +110,7 @@ func TestCreateExplicitSource(t *testing.T) {
 			t.Errorf("source = %q", got)
 		}
 		_, _ = io.WriteString(w, okBody)
-	}, nil)
+	}, withKey)
 	if _, err := c.Create(context.Background(), Object{Type: "aut-num", Source: "OTHER"}); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +122,7 @@ func TestUpdate(t *testing.T) {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.String())
 		}
 		_, _ = io.WriteString(w, okBody)
-	}, nil)
+	}, withKey)
 	if _, err := c.Update(context.Background(), "AS-FOO", Object{Type: "as-set"}); err != nil {
 		t.Fatal(err)
 	}
@@ -133,8 +137,8 @@ func TestDelete(t *testing.T) {
 			t.Errorf("reason = %q", got)
 		}
 		_, _ = io.WriteString(w, okBody)
-	}, nil)
-	if err := c.Delete(context.Background(), "aut-num", "AS64500", "no longer & needed"); err != nil {
+	}, withKey)
+	if err := c.Delete(context.Background(), "", "aut-num", "AS64500", "no longer & needed"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -146,7 +150,7 @@ func TestAPIKeyHeader(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, func(cfg *Config) { cfg.APIKey = "QUJDOjEyMw==" })
-	if _, err := c.Get(context.Background(), "aut-num", "AS64500"); err != nil {
+	if _, err := c.Get(context.Background(), "", "aut-num", "AS64500"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -167,7 +171,7 @@ func TestPasswordQueryParams(t *testing.T) {
 	if _, err := c.Create(ctx, Object{Type: "aut-num"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Delete(ctx, "aut-num", "AS64500", "bye"); err != nil {
+	if err := c.Delete(ctx, "", "aut-num", "AS64500", "bye"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -182,7 +186,7 @@ func TestPathEscaping(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, okBody)
 	}, nil)
-	if _, err := c.Get(context.Background(), "route", "192.0.2.0/24AS64500"); err != nil {
+	if _, err := c.Get(context.Background(), "", "route", "192.0.2.0/24AS64500"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -192,7 +196,7 @@ func TestNotFound(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[{"severity":"Error","text":"ERROR:101: no such entry found"}]}}`)
 	}, nil)
-	_, err := c.Get(context.Background(), "aut-num", "AS1")
+	_, err := c.Get(context.Background(), "", "aut-num", "AS1")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
@@ -209,7 +213,7 @@ func TestErrorMessageFormatting(t *testing.T) {
 {"severity":"Error","text":"Mandatory attribute \"%s\" is missing in object \"%s\"","args":[{"value":"mnt-by"},{"value":"aut-num"}]},
 {"severity":"Warning","text":"Warning only %s","args":[{"value":"x"}]},
 {"severity":"Error","text":"100%% sure about %s","args":[{"value":"this"}]}]}}`)
-	}, nil)
+	}, withKey)
 	_, err := c.Create(context.Background(), Object{Type: "aut-num"})
 	if err == nil {
 		t.Fatal("want error")
@@ -244,7 +248,7 @@ func TestRetryOn503ThenSuccess(t *testing.T) {
 			t.Errorf("body not resent on retry: %q", raw)
 		}
 		_, _ = io.WriteString(w, okBody)
-	}, nil)
+	}, withKey)
 	_, err := c.Create(context.Background(), Object{Type: "aut-num", Attributes: []Attribute{{Name: "aut-num", Value: "AS1"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -260,7 +264,7 @@ func TestRetryGivesUpAfterThreeTries(t *testing.T) {
 		calls.Add(1)
 		w.WriteHeader(http.StatusTooManyRequests)
 	}, nil)
-	_, err := c.Get(context.Background(), "aut-num", "AS1")
+	_, err := c.Get(context.Background(), "", "aut-num", "AS1")
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != 429 {
 		t.Fatalf("err = %v", err)
@@ -276,7 +280,7 @@ func TestNoRetryOn4xx(t *testing.T) {
 		calls.Add(1)
 		w.WriteHeader(http.StatusForbidden)
 	}, nil)
-	if _, err := c.Get(context.Background(), "aut-num", "AS1"); err == nil {
+	if _, err := c.Get(context.Background(), "", "aut-num", "AS1"); err == nil {
 		t.Fatal("want error")
 	}
 	if got := calls.Load(); got != 1 {
@@ -290,7 +294,7 @@ func TestRetryStopsOnContextCancel(t *testing.T) {
 		cancel()
 		w.WriteHeader(http.StatusBadGateway)
 	}, func(cfg *Config) { cfg.RetryWait = time.Hour })
-	if _, err := c.Get(ctx, "aut-num", "AS1"); err == nil {
+	if _, err := c.Get(ctx, "", "aut-num", "AS1"); err == nil {
 		t.Fatal("want error")
 	}
 }
@@ -316,7 +320,7 @@ func TestPasswordRedaction(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[{"severity":"Error","text":"bad %s and `+key+`","args":[{"value":"`+pw+`"}]}]}}`)
 		}, mod)
-		_, err := c.Get(context.Background(), "aut-num", "AS1")
+		_, err := c.Get(context.Background(), "", "aut-num", "AS1")
 		check(t, err)
 		if !strings.Contains(err.Error(), redacted) {
 			t.Errorf("error %q lacks the redaction marker", err)
@@ -328,17 +332,17 @@ func TestPasswordRedaction(t *testing.T) {
 		base := srv.URL
 		srv.Close()
 		c := New(Config{BaseURL: base, Source: "TEST", Passwords: []string{pw}, APIKey: key, RetryWait: time.Millisecond})
-		_, err := c.Get(context.Background(), "aut-num", "AS1")
+		_, err := c.Get(context.Background(), "", "aut-num", "AS1")
 		check(t, err)
 	})
 }
 
 func TestEmptyArguments(t *testing.T) {
 	c := New(Config{})
-	if _, err := c.Get(context.Background(), "", "x"); err == nil {
+	if _, err := c.Get(context.Background(), "", "", "x"); err == nil {
 		t.Error("empty type: want error")
 	}
-	if _, err := c.Get(context.Background(), "aut-num", ""); err == nil {
+	if _, err := c.Get(context.Background(), "", "aut-num", ""); err == nil {
 		t.Error("empty key: want error")
 	}
 }
@@ -347,5 +351,60 @@ func TestDefaults(t *testing.T) {
 	c := New(Config{})
 	if c.baseURL != ProductionURL || c.source != "RIPE" || c.userAgent != "terraform-provider-ripe/dev" {
 		t.Errorf("defaults = %q %q %q", c.baseURL, c.source, c.userAgent)
+	}
+}
+
+func TestWriteWithoutCredentials(t *testing.T) {
+	c := newTestClient(t, func(http.ResponseWriter, *http.Request) {
+		t.Error("the client must not send a request without credentials")
+	}, nil)
+	ctx := context.Background()
+	if _, err := c.Create(ctx, Object{Type: "aut-num"}); !errors.Is(err, ErrNoCredentials) {
+		t.Errorf("Create error = %v", err)
+	}
+	if _, err := c.Update(ctx, "AS1", Object{Type: "aut-num"}); !errors.Is(err, ErrNoCredentials) {
+		t.Errorf("Update error = %v", err)
+	}
+	if err := c.Delete(ctx, "", "aut-num", "AS1", "r"); !errors.Is(err, ErrNoCredentials) {
+		t.Errorf("Delete error = %v", err)
+	}
+	for _, name := range []string{"api_key", "passwords"} {
+		if !strings.Contains(ErrNoCredentials.Error(), name) {
+			t.Errorf("error text does not name %s", name)
+		}
+	}
+}
+
+func TestSourceInURLAndBody(t *testing.T) {
+	var gotPaths []string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPaths = append(gotPaths, r.Method+" "+r.URL.Path)
+		if r.Method == http.MethodPost || r.Method == http.MethodPut {
+			var body wireRequest
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			if got := body.Objects.Object[0].Source.ID; got != "OTHER" {
+				t.Errorf("body source = %q", got)
+			}
+		}
+		_, _ = io.WriteString(w, okBody)
+	}, withKey)
+	ctx := context.Background()
+	if _, err := c.Get(ctx, "OTHER", "aut-num", "AS1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Create(ctx, Object{Type: "aut-num", Source: "OTHER"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Update(ctx, "AS1", Object{Type: "aut-num", Source: "OTHER"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Delete(ctx, "OTHER", "aut-num", "AS1", "r"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"GET /OTHER/aut-num/AS1", "POST /OTHER/aut-num", "PUT /OTHER/aut-num/AS1", "DELETE /OTHER/aut-num/AS1"}
+	if !slices.Equal(gotPaths, want) {
+		t.Errorf("requests = %q, want %q", gotPaths, want)
 	}
 }

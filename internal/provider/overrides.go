@@ -14,6 +14,8 @@ type typeOverride struct {
 	computedOnly []string
 	// serverSet attributes are Computed only, but an update sends the state value back, because PUT replaces the whole object and RIPE rejects a removal by a maintainer that is not RIPE NCC.
 	serverSet []string
+	// replaceOnChange attributes plan a replace when the value changes, because RIPE rejects an update of them. Only single-value attributes work.
+	replaceOnChange []string
 	// valueChecks check each value of the attribute with the RIPE name.
 	valueChecks map[string]valueCheck
 	// rules are checks that need more than one attribute. They get the spec, to find the key attribute.
@@ -70,6 +72,8 @@ const (
 	noteNCC          = "Only RIPE NCC can delete an object that has a RIPE NCC maintainer, or change its `org` attribute."
 )
 
+const noteReplaceDelete = "RIPE blocks the delete when more specific objects or other references exist, and then the replace fails. Set `lifecycle { prevent_destroy = true }` to stop an unplanned replace."
+
 // notePersonalData names the attributes of a type that hold personal data.
 func notePersonalData(attrs string) string {
 	return "The attributes " + attrs + " can hold personal data. The state stores them as plain strings."
@@ -108,7 +112,8 @@ var attrNotes = map[string]string{
 	"sponsoring-org":            "RIPE NCC sets this value. An update sends it back unchanged.",
 	"aut-num.status":            "RIPE NCC sets this value. An update sends it back unchanged.",
 	"inetnum.status":            "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.",
-	"inet6num.status":           "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.",
+	"inet6num.status":           "RIPE NCC sets the status of most objects. Set it only when RIPE allows the value. RIPE does not allow a change of the status, so a change replaces the object. " + noteReplaceDelete,
+	"inet6num.assignment-size":  "RIPE does not allow a change of this value, so a change replaces the object. " + noteReplaceDelete,
 	"organisation.org-type":     "Only RIPE NCC sets all values except `OTHER`.",
 	"organisation.organisation": "The key starts with `ORG-`. A new organisation needs the key `AUTO-1`.",
 	"organisation.org-name":     "RIPE accepts only ASCII characters.",
@@ -150,7 +155,7 @@ var overrides = map[string]typeOverride{
 	"role":         {autoKeys: []string{"nic-hdl"}, rules: []func(ObjectSpec) objectRule{func(ObjectSpec) objectRule { return roleSelfContactRule }}},
 	"aut-num":      {serverSet: []string{"sponsoring-org", "status"}, valueChecks: map[string]valueCheck{"as-name": asNameCheck}},
 	"inetnum":      {serverSet: []string{"sponsoring-org"}},
-	"inet6num":     {serverSet: []string{"sponsoring-org"}},
+	"inet6num":     {serverSet: []string{"sponsoring-org"}, replaceOnChange: []string{"status", "assignment-size"}},
 	"route":        {rules: []func(ObjectSpec) objectRule{routeRanges}},
 	"route6":       {rules: []func(ObjectSpec) objectRule{routeRanges}},
 	"filter-set":   {rules: []func(ObjectSpec) objectRule{func(ObjectSpec) objectRule { return exactlyOneRule("filter", "mp_filter") }}},
@@ -174,6 +179,7 @@ func applyOverrides(spec ObjectSpec) ObjectSpec {
 		a.CaseSensitive = slices.Contains(caseSensitiveAttrs, a.RipeName)
 		a.TrailingDot = slices.Contains(trailingDotAttrs, a.RipeName)
 		a.Note = attrNote(spec.RipeType, a.RipeName)
+		a.ReplaceOnChange = slices.Contains(o.replaceOnChange, a.RipeName)
 		switch {
 		case a.RipeName == sourceAttr:
 			// The template says MANDATORY, but the provider setting gives the default.

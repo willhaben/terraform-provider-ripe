@@ -13,6 +13,7 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ### Changed
 
+- A change of `status` or `assignment_size` of a `ripe_inet6num` now plans a replace. Before, the plan showed an update that RIPE rejects at apply. RIPE blocks the delete when more specific objects or other references exist, so use `prevent_destroy` to stop an unplanned replace.
 - Breaking change: `sponsoring_org` of `ripe_aut_num`, `ripe_inetnum` and `ripe_inet6num`, and `status` of `ripe_aut_num`, are now computed only. Only RIPE NCC sets these values. A configuration that sets them now fails at plan time, so remove them. An update sends the current value back to RIPE unchanged, because RIPE rejects an update that removes `sponsoring-org`.
 
 ### Fixed

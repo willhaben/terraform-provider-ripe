@@ -38,13 +38,13 @@ resource "ripe_inet6num" "example" {
 - `inet6num` (String) The RIPE attribute `inet6num`. This attribute is part of the primary key. A change replaces the object. Write the key in canonical form, as RIPE stores it. Another form plans a replace after an import.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The provider keeps the order of the items.
 - `netname` (String) The RIPE attribute `netname`.
-- `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value.
+- `status` (String) The RIPE attribute `status`. RIPE NCC sets the status of most objects. Set it only when RIPE allows the value. RIPE does not allow a change of the status, so a change replaces the object. RIPE blocks the delete when more specific objects or other references exist, and then the replace fails. Set `lifecycle { prevent_destroy = true }` to stop an unplanned replace.
 - `tech_c` (List of String) The RIPE attribute `tech-c`. The provider keeps the order of the items.
 
 ### Optional
 
 - `abuse_c` (String) The RIPE attribute `abuse-c`. It must name a `role` that has `abuse_mailbox`.
-- `assignment_size` (String) The RIPE attribute `assignment-size`.
+- `assignment_size` (String) The RIPE attribute `assignment-size`. RIPE does not allow a change of this value, so a change replaces the object. RIPE blocks the delete when more specific objects or other references exist, and then the replace fails. Set `lifecycle { prevent_destroy = true }` to stop an unplanned replace.
 - `descr` (List of String) The RIPE attribute `descr`. The provider keeps the order of the items.
 - `geofeed` (String) The RIPE attribute `geofeed`.
 - `geoloc` (String) The RIPE attribute `geoloc`.

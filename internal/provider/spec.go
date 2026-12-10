@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -38,6 +39,8 @@ type AttrSpec struct {
 	CaseSensitive bool
 	// TrailingDot is true when RIPE removes the trailing dot of the host name in the value. Overrides set it.
 	TrailingDot bool
+	// ReplaceOnChange is true when RIPE rejects a change of the value, so a change replaces the object. Only single-value attributes support it. Overrides set it.
+	ReplaceOnChange bool
 	// Note is extra text for the attribute description. Overrides set it.
 	Note string
 }
@@ -151,6 +154,12 @@ func attrSchema(a AttrSpec) schema.Attribute {
 	}
 	if replace {
 		mods = append(mods, stringplanmodifier.RequiresReplace())
+	}
+	if a.ReplaceOnChange {
+		mods = append(mods, stringplanmodifier.RequiresReplaceIf(func(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+			// The state keeps the user value when RIPE only changes case or spacing, so compare the normalised values.
+			resp.RequiresReplace = normalise(req.PlanValue.ValueString(), a) != normalise(req.StateValue.ValueString(), a) || req.PlanValue.IsNull() != req.StateValue.IsNull()
+		}, "RIPE does not allow a change of this attribute, so a change replaces the object.", "RIPE does not allow a change of this attribute, so a change replaces the object."))
 	}
 	return schema.StringAttribute{
 		Description:   desc,

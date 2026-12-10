@@ -659,3 +659,43 @@ func TestResourceLifecycleWithWarnings(t *testing.T) {
 		},
 	})
 }
+
+func inet6numConfig(status, size string) string {
+	sizeLine := ""
+	if size != "" {
+		sizeLine = fmt.Sprintf("assignment_size = %q\n", size)
+	}
+	return fmt.Sprintf(`
+resource "ripe_inet6num" "test" {
+  inet6num = "2001:db8::/32"
+  netname  = "EXAMPLE-NET"
+  country  = ["AT"]
+  status   = %q
+  %s
+  admin_c  = ["FK1-TEST"]
+  tech_c   = ["FK1-TEST"]
+  mnt_by   = ["TEST-MNT"]
+}
+`, status, sizeLine)
+}
+
+func TestResourceInet6numReplaceOnChange(t *testing.T) {
+	f := newFakeRIPE(t)
+	const name = "ripe_inet6num.test"
+	action := func(a plancheck.ResourceActionType) resource.ConfigPlanChecks {
+		return resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(name, a)}}
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{Config: inet6numConfig("ASSIGNED", "48")},
+			{Config: inet6numConfig("ASSIGNED", "48"), ConfigPlanChecks: action(plancheck.ResourceActionNoop)},
+			// A case-only change in the configuration is an update, not a replace.
+			{Config: inet6numConfig("assigned", "48"), ConfigPlanChecks: action(plancheck.ResourceActionUpdate)},
+			{Config: inet6numConfig("ALLOCATED-BY-LIR", "48"), ConfigPlanChecks: action(plancheck.ResourceActionDestroyBeforeCreate)},
+			{Config: inet6numConfig("ALLOCATED-BY-LIR", "64"), ConfigPlanChecks: action(plancheck.ResourceActionDestroyBeforeCreate)},
+			{Config: inet6numConfig("ALLOCATED-BY-LIR", ""), ConfigPlanChecks: action(plancheck.ResourceActionDestroyBeforeCreate)},
+		},
+	})
+}

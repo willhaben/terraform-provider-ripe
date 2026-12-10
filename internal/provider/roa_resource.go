@@ -180,16 +180,21 @@ func (r *roaResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 }
 
 func (r *roaResource) client(diags interface{ AddError(string, string) }) *rpki.Client {
-	if r.data == nil || r.data.rpki == nil {
+	return rpkiClient(r.data, diags)
+}
+
+// rpkiClient returns the RPKI client, or adds an error when the provider cannot give one.
+func rpkiClient(data *providerData, diags interface{ AddError(string, string) }) *rpki.Client {
+	if data == nil || data.rpki == nil {
 		diags.AddError("Provider not configured", "The provider has no RPKI client. This is a bug in the provider.")
 		return nil
 	}
-	if len(r.data.rpkiUnknown) > 0 {
+	if len(data.rpkiUnknown) > 0 {
 		diags.AddError("Provider setting is not known yet",
-			fmt.Sprintf("The provider setting %q has no value yet, so the provider cannot choose an RPKI endpoint. Set it to a value that Terraform knows at this step.", strings.Join(r.data.rpkiUnknown, `", "`)))
+			fmt.Sprintf("The provider setting %q has no value yet, so the provider cannot choose an RPKI endpoint. Set it to a value that Terraform knows at this step.", strings.Join(data.rpkiUnknown, `", "`)))
 		return nil
 	}
-	return r.data.rpki
+	return data.rpki
 }
 
 func roaID(asn, prefix string, maxLength int64) string {

@@ -1,8 +1,10 @@
 package provider
 
 import (
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -100,14 +102,60 @@ func seedExample(t *testing.T, bodies []*hclsyntax.Body, ripeDB *fakeRIPE, roas 
 				}
 				seedExampleObject(t, ripeDB, tfType, id)
 			case "data":
-				if b.Labels[0] != "ripe_object" {
-					t.Fatalf("data source %s has no seed rule", b.Labels[0])
-				}
-				objType := literalString(t, b, "type")
-				seedExampleObject(t, ripeDB, "ripe_"+strings.ReplaceAll(objType, "-", "_"), literalString(t, b, "key"))
+				seedExampleDataSource(t, b, ripeDB, roas)
 			}
 		}
 	}
+}
+
+// seedExampleDataSource stores the object that a data source block reads. It fails for a data source without a seed rule.
+func seedExampleDataSource(t *testing.T, b *hclsyntax.Block, ripeDB *fakeRIPE, roas *fakeRPKI) {
+	t.Helper()
+	label := b.Labels[0]
+	switch label {
+	case "ripe_object":
+		objType := literalString(t, b, "type")
+		seedExampleObject(t, ripeDB, "ripe_"+strings.ReplaceAll(objType, "-", "_"), literalString(t, b, "key"))
+	case "ripe_roa":
+		prefix := literalString(t, b, "prefix")
+		maxLength := 0
+		if _, ok := b.Body.Attributes["max_length"]; ok {
+			maxLength = int(literalNumber(t, b, "max_length"))
+		} else {
+			p, err := netip.ParsePrefix(prefix)
+			if err != nil {
+				t.Fatalf("data source %s: %v", label, err)
+			}
+			maxLength = p.Bits()
+		}
+		roas.seed(literalString(t, b, "asn"), prefix, maxLength)
+	default:
+		// The key of a typed data source is its primary key attributes joined, as in the id of the resource.
+		i := slices.IndexFunc(generatedSpecs, func(s ObjectSpec) bool { return s.TfType == label })
+		if i < 0 {
+			t.Fatalf("data source %s has no seed rule: add the type to seedExampleDataSource", label)
+		}
+		var key strings.Builder
+		for _, k := range generatedSpecs[i].primaryKeyAttrs() {
+			key.WriteString(literalString(t, b, k.TfName))
+		}
+		seedExampleObject(t, ripeDB, label, key.String())
+	}
+}
+
+// literalNumber evaluates an attribute that must hold a constant number.
+func literalNumber(t *testing.T, b *hclsyntax.Block, name string) int64 {
+	t.Helper()
+	attr, ok := b.Body.Attributes[name]
+	if !ok {
+		t.Fatalf("%s block has no %s attribute", b.Type, name)
+	}
+	v, diags := attr.Expr.Value(nil)
+	if diags.HasErrors() {
+		t.Fatalf("%s of a %s block must be a constant number: %s", name, b.Type, diags)
+	}
+	n, _ := v.AsBigFloat().Int64()
+	return n
 }
 
 func seedExampleROA(t *testing.T, roas *fakeRPKI, id string) {

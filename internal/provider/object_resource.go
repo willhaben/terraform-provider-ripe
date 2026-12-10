@@ -113,16 +113,21 @@ func (r *objectResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 }
 
 func (r *objectResource) client(diags interface{ AddError(string, string) }) *ripe.Client {
-	if r.data == nil || r.data.client == nil {
+	return ripeClient(r.data, diags)
+}
+
+// ripeClient returns the database client, or adds an error when the provider cannot give one.
+func ripeClient(data *providerData, diags interface{ AddError(string, string) }) *ripe.Client {
+	if data == nil || data.client == nil {
 		diags.AddError("Provider not configured", "The provider has no RIPE Database client. This is a bug in the provider.")
 		return nil
 	}
-	if len(r.data.unknown) > 0 {
+	if len(data.unknown) > 0 {
 		diags.AddError("Provider setting is not known yet",
-			fmt.Sprintf("The provider setting %q has no value yet, so the provider cannot choose a database. Set it to a value that Terraform knows at this step.", strings.Join(r.data.unknown, `", "`)))
+			fmt.Sprintf("The provider setting %q has no value yet, so the provider cannot choose a database. Set it to a value that Terraform knows at this step.", strings.Join(data.unknown, `", "`)))
 		return nil
 	}
-	return r.data.client
+	return data.client
 }
 
 // sourceOf returns the source of a stored object. It falls back to the provider source, for example after an import.

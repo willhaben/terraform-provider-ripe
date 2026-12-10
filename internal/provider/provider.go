@@ -288,5 +288,9 @@ func (p *ripeProvider) Resources(_ context.Context) []func() resource.Resource {
 }
 
 func (p *ripeProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{newObjectDataSource}
+	out := []func() datasource.DataSource{newObjectDataSource, newRoaDataSource}
+	for _, s := range objectSpecs() {
+		out = append(out, newTypedDataSource(s))
+	}
+	return out
 }

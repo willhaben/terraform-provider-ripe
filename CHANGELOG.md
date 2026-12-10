@@ -8,6 +8,7 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ### Added
 
+- A data source for each resource, with the same name and the same attributes, for example `data "ripe_aut_num"` and `data "ripe_roa"`. The primary key attributes are the inputs, and all other attributes are computed. The data source `ripe_object` stays for object types without a resource.
 - A guide that explains how to bring existing RIPE Database objects and ROAs under Terraform control with `import` blocks. It has the import ID of each resource, a script that lists the objects of a maintainer, and a section about tests for your own modules.
 
 ## [0.5.0] - 2026-12-10

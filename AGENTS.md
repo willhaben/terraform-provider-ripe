@@ -290,6 +290,6 @@ Test the guide. Add a lifecycle test with the fake RIPE server that imports an o
 
 ## Open questions for the user
 
-Release signing key (T8): who owns the GPG key and the registry account for `willhaben`? This is deferred until publishing matters. Version tags exist already. `release.yml` runs only when the repository variable `RELEASES_ENABLED` is `true`, so a tag push does not publish a release before then.
+Release signing key (T8): who owns the GPG key and the registry account for `willhaben`? This is deferred until publishing matters. Version tags exist already. `release.yml` runs only when the repository variable `RELEASES_ENABLED` is `true`, so a tag push does not publish a release before then. The tags `v0.1.0` and `v0.1.1` exist only in the user's local clone. Their commits have a `release.yml` without this guard, so a push of these tags starts two release runs that fail. The user pushes them later. Until then, the `CHANGELOG.md` compare links for `0.1.0`, `0.1.1` and `0.2.0` do not work. Do not delete or move these tags.
 
 Decided: the minimum Terraform version is 1.11 for write-only attributes. State it in the docs index. Older versions fail only when a write-only attribute is set. Keep both `api_key` and `passwords`. The license is MPL-2.0. There is no OpenTofu registry yet.

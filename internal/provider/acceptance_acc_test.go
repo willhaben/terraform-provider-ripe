@@ -1,0 +1,230 @@
+package provider
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
+	ephemeralschema "github.com/hashicorp/terraform-plugin-framework/ephemeral/schema"
+	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
+	tfresource "github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/willhaben/terraform-provider-ripe/internal/ripe"
+)
+
+const (
+	accEndpoint = "https://rest-test.db.ripe.net"
+	accSource   = "TEST"
+
+	envTestContact      = "RIPE_TEST_CONTACT"
+	envTestPasswordHash = "RIPE_TEST_PASSWORD_HASH"
+	envTestResourceAuth = "RIPE_TEST_RESOURCE_AUTH"
+	envTestPrefix4      = "RIPE_TEST_PREFIX4"
+	envTestPrefix6      = "RIPE_TEST_PREFIX6"
+)
+
+// accFactories serve the real provider and the ephemeral secret source against the TEST database.
+func accFactories() map[string]func() (tfprotov6.ProviderServer, error) {
+	return map[string]func() (tfprotov6.ProviderServer, error){
+		"ripe":     providerserver.NewProtocol6WithError(New("acc")()),
+		"ripetest": providerserver.NewProtocol6WithError(&secretProvider{}),
+	}
+}
+
+// accPreCheck blocks every acceptance test unless the environment points at the TEST database.
+func accPreCheck(t *testing.T) {
+	t.Helper()
+	if got := strings.TrimRight(os.Getenv(envEndpoint), "/"); got != accEndpoint {
+		t.Fatalf("%s must be %s for acceptance tests", envEndpoint, accEndpoint)
+	}
+	if got := os.Getenv(envSource); got != accSource {
+		t.Fatalf("%s must be %s for acceptance tests", envSource, accSource)
+	}
+	for _, name := range []string{envPasswords, envTestPasswordHash, envTestContact} {
+		if os.Getenv(name) == "" {
+			t.Fatalf("acceptance tests need the environment variable %s", name)
+		}
+	}
+}
+
+// accResourcePreCheck guards the tests that need authority over RIPE resources, such as an AS number or a prefix.
+func accResourcePreCheck(t *testing.T, extra ...string) {
+	t.Helper()
+	accPreCheck(t)
+	if os.Getenv(envTestResourceAuth) != "1" {
+		t.Skipf("set %s=1 when RIPE_PASSWORDS or RIPE_API_KEY authorise the parent AS block and address space", envTestResourceAuth)
+	}
+	for _, name := range extra {
+		if os.Getenv(name) == "" {
+			t.Skipf("set %s to run this test", name)
+		}
+	}
+}
+
+// accNames are the random names of the objects of one test.
+type accNames struct {
+	mntner string
+	asn    string
+	asSet  string
+}
+
+func newAccNames() accNames {
+	suffix := strings.ToUpper(acctest.RandStringFromCharSet(8, acctest.CharSetAlphaNum))
+	return accNames{
+		mntner: "TFACC-" + suffix + "-MNT",
+		// Private-use 32-bit AS numbers (RFC 6996) only.
+		asn:   "AS" + strconv.Itoa(4200000000+rand.IntN(94967295)),
+		asSet: "AS-TFACC-" + suffix,
+	}
+}
+
+// accMntnerConfig makes a maintainer that authorises itself with the password hash from the environment.
+func accMntnerConfig(n accNames) string {
+	return fmt.Sprintf(`
+resource "ripe_mntner" "test" {
+  mntner          = %[1]q
+  admin_c         = [%[2]q]
+  upd_to          = ["tfacc@example.net"]
+  mnt_by          = [%[1]q]
+  auth_wo         = ["MD5-PW %[3]s"]
+  auth_wo_version = 1
+}
+`, n.mntner, os.Getenv(envTestContact), os.Getenv(envTestPasswordHash))
+}
+
+// accPersonConfig makes a person that the other objects use as contact.
+func accPersonConfig() string {
+	return `
+resource "ripe_person" "test" {
+  person = "Terraform Acceptance Test"
+  e_mail = ["tfacc@example.net"]
+  mnt_by = [ripe_mntner.test.mntner]
+}
+`
+}
+
+// accBaseConfig is a maintainer and a person.
+func accBaseConfig(n accNames) string {
+	return accMntnerConfig(n) + accPersonConfig()
+}
+
+// accAutNumConfig makes an aut-num that the route tests use as origin.
+func accAutNumConfig(n accNames) string {
+	return fmt.Sprintf(`
+resource "ripe_aut_num" "test" {
+  aut_num = %q
+  as_name = "TFACC-AS"
+  descr   = ["Terraform acceptance test"]
+  admin_c = [ripe_person.test.nic_hdl]
+  tech_c  = [ripe_person.test.nic_hdl]
+  mnt_by  = [ripe_mntner.test.mntner]
+}
+`, n.asn)
+}
+
+// accCheckDestroy checks with read-only GETs that no ripe_* object of the state exists after destroy.
+func accCheckDestroy(s *terraform.State) error {
+	client := ripe.New(ripe.Config{BaseURL: accEndpoint, Source: accSource, Version: "acc"})
+	for name, rs := range s.RootModule().Resources {
+		objType, ok := strings.CutPrefix(rs.Type, "ripe_")
+		if !ok {
+			continue
+		}
+		objType = strings.ReplaceAll(objType, "_", "-")
+		_, err := client.Get(context.Background(), accSource, objType, rs.Primary.ID)
+		switch {
+		case err == nil:
+			return fmt.Errorf("%s still exists in the TEST database", name)
+		case !errors.Is(err, ripe.ErrNotFound):
+			return fmt.Errorf("check %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// secretProvider is a test-only provider with one ephemeral resource. It turns an environment variable into an ephemeral value.
+type secretProvider struct{}
+
+var (
+	_ provider.Provider                       = &secretProvider{}
+	_ provider.ProviderWithEphemeralResources = &secretProvider{}
+)
+
+func (*secretProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
+	resp.TypeName = "ripetest"
+}
+
+func (*secretProvider) Schema(context.Context, provider.SchemaRequest, *provider.SchemaResponse) {}
+
+func (*secretProvider) Configure(context.Context, provider.ConfigureRequest, *provider.ConfigureResponse) {
+}
+
+func (*secretProvider) DataSources(context.Context) []func() datasource.DataSource { return nil }
+
+func (*secretProvider) Resources(context.Context) []func() resource.Resource { return nil }
+
+func (*secretProvider) EphemeralResources(context.Context) []func() ephemeral.EphemeralResource {
+	return []func() ephemeral.EphemeralResource{func() ephemeral.EphemeralResource { return &secretEphemeral{} }}
+}
+
+type secretEphemeral struct{}
+
+var _ ephemeral.EphemeralResource = &secretEphemeral{}
+
+type secretModel struct {
+	Env   types.String `tfsdk:"env"`
+	Value types.String `tfsdk:"value"`
+}
+
+func (*secretEphemeral) Metadata(_ context.Context, req ephemeral.MetadataRequest, resp *ephemeral.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_secret"
+}
+
+func (*secretEphemeral) Schema(_ context.Context, _ ephemeral.SchemaRequest, resp *ephemeral.SchemaResponse) {
+	resp.Schema = ephemeralschema.Schema{
+		Attributes: map[string]ephemeralschema.Attribute{
+			"env":   ephemeralschema.StringAttribute{Required: true},
+			"value": ephemeralschema.StringAttribute{Computed: true, Sensitive: true},
+		},
+	}
+}
+
+func (*secretEphemeral) Open(ctx context.Context, req ephemeral.OpenRequest, resp *ephemeral.OpenResponse) {
+	var m secretModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	v := os.Getenv(m.Env.ValueString())
+	if v == "" {
+		resp.Diagnostics.AddError("Empty environment variable", "The environment variable "+m.Env.ValueString()+" is empty.")
+		return
+	}
+	m.Value = types.StringValue(v)
+	resp.Diagnostics.Append(resp.Result.Set(ctx, &m)...)
+}
+
+// checkNoSecret fails when any state attribute holds one of the secrets from the named environment variables.
+func checkNoSecret(envs ...string) tfresource.TestCheckFunc {
+	var checks []tfresource.TestCheckFunc
+	for _, env := range envs {
+		for item := range strings.SplitSeq(os.Getenv(env), ",") {
+			if item = strings.TrimSpace(item); len(item) >= 4 {
+				checks = append(checks, checkStateHasNo(item))
+			}
+		}
+	}
+	return tfresource.ComposeAggregateTestCheckFunc(checks...)
+}

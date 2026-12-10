@@ -18,7 +18,7 @@ Write all text in ASD-STE100 Simplified Technical English: docs, schema descript
 
 Comments are single-line and explain why, not what. Always describe what a regex matches. A comment describes the code as it is now. History goes in the commit message. Do not keep commented-out code.
 
-Write modern Go for the version in `go.mod`. If your tool has the JetBrains Modern Go Guidelines (`use-modern-go`), check each Go file with it before you edit it, and each changed Go file again as the last step before the commit. Keep existing `encoding/json` code, and use `encoding/json/v2` for new JSON code. Use the latest HashiCorp libraries. Do not hand-write per-type code that the generator can make.
+Write modern Go for the version in `go.mod`. If your tool has the JetBrains Modern Go Guidelines (`use-modern-go`), check each Go file with it before you edit it, and each changed Go file again as the last step before the commit. Use `encoding/json/v2` (and `encoding/json/jsontext` where needed) for all JSON code. Do not import `encoding/json`. Use the latest HashiCorp libraries. Do not hand-write per-type code that the generator can make.
 
 Before each commit, run `go generate ./... && go build ./... && go vet ./... && go test ./...`, then `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run` and `make docs`. After that, `git status` must be clean, because CI fails on generated changes. Do not run acceptance tests (`TF_ACC=1`). The user runs them.
 

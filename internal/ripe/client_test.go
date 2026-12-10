@@ -2,11 +2,12 @@ package ripe
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -103,7 +104,7 @@ func TestCreateBodyShape(t *testing.T) {
 func TestCreateExplicitSource(t *testing.T) {
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		var body wireRequest
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		if err := json.UnmarshalRead(r.Body, &body); err != nil {
 			t.Error(err)
 		}
 		if got := body.Objects.Object[0].Source.ID; got != "OTHER" {
@@ -432,7 +433,7 @@ func TestSourceInURLAndBody(t *testing.T) {
 		gotPaths = append(gotPaths, r.Method+" "+r.URL.Path)
 		if r.Method == http.MethodPost || r.Method == http.MethodPut {
 			var body wireRequest
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			if err := json.UnmarshalRead(r.Body, &body); err != nil {
 				t.Error(err)
 			}
 			if got := body.Objects.Object[0].Source.ID; got != "OTHER" {
@@ -499,5 +500,118 @@ func TestDeleteWarnings(t *testing.T) {
 	}
 	if len(warnings) != 1 || warnings[0].Text != "Deleted AS1" {
 		t.Errorf("warnings = %v", warnings)
+	}
+}
+
+func TestEncodePinsRequestBody(t *testing.T) {
+	c := New(Config{BaseURL: "http://unused", Source: "TEST"})
+	tests := []struct {
+		name string
+		obj  Object
+		want string
+	}{
+		{
+			name: "attributes with and without comment",
+			obj: Object{Type: "aut-num", Attributes: []Attribute{
+				{Name: "aut-num", Value: "AS64500"},
+				{Name: "remarks", Value: "a <b> & \"c\" é", Comment: "note"},
+			}},
+			want: `{"objects":{"object":[{"source":{"id":"TEST"},"attributes":{"attribute":[{"name":"aut-num","value":"AS64500"},{"name":"remarks","value":"a <b> & \"c\" é","comment":"note"}]}}]}}`,
+		},
+		{
+			name: "no attributes gives an empty list, not null",
+			obj:  Object{Type: "aut-num"},
+			want: `{"objects":{"object":[{"source":{"id":"TEST"},"attributes":{"attribute":[]}}]}}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := c.encode("TEST", tt.obj)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Compare the meaning, not the escaping of <, > and &, which both JSON libraries treat as the same string.
+			var a, b any
+			if err := json.Unmarshal(got, &a); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(tt.want), &b); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(a, b) {
+				t.Errorf("body = %s, want %s", got, tt.want)
+			}
+			if strings.Contains(string(got), "null") {
+				t.Errorf("body has null: %s", got)
+			}
+			if strings.Contains(string(got), `"comment":""`) || strings.Contains(string(got), `"type"`) || strings.Contains(string(got), "primary-key") {
+				t.Errorf("body has a field that must be omitted: %s", got)
+			}
+		})
+	}
+}
+
+func TestGetDecodesRealisticAnswer(t *testing.T) {
+	const body = `{
+  "link": {"type": "locator", "href": "https://rest.db.ripe.net/TEST/aut-num/AS64500"},
+  "objects": {"object": [{
+    "type": "aut-num",
+    "link": {"type": "locator", "href": "https://rest.db.ripe.net/TEST/aut-num/AS64500"},
+    "source": {"id": "TEST"},
+    "primary-key": {"attribute": [{"name": "aut-num", "value": "AS64500"}]},
+    "attributes": {"attribute": [
+      {"name": "aut-num", "value": "AS64500"},
+      {"name": "remarks", "value": "hello", "comment": "c1", "link": {"type": "locator", "href": "x"}},
+      {"name": "mnt-by", "value": "FOO-MNT", "referenced-type": "mntner", "link": {"type": "locator", "href": "y"}},
+      {"name": "source", "value": "TEST", "comment": "Filtered"}
+    ]},
+    "tags": {"tag": [{"id": "x"}]},
+    "something-new": 42
+  }]},
+  "errormessages": {"errormessage": [
+    {"severity": "Warning", "text": "Value %s differs for %s", "args": [{"value": "a"}, {"value": "b"}]},
+    {"severity": "Info", "text": "info"}
+  ]},
+  "terms-and-conditions": {"type": "locator", "href": "https://docs.db.ripe.net/terms-conditions.html"}
+}`
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, body)
+	}, nil)
+	obj, err := c.Get(t.Context(), "", "aut-num", "AS64500")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obj.Type != "aut-num" || obj.Source != "TEST" {
+		t.Errorf("type/source = %q/%q", obj.Type, obj.Source)
+	}
+	if len(obj.PrimaryKey) != 1 || obj.PrimaryKey[0] != (Attribute{Name: "aut-num", Value: "AS64500"}) {
+		t.Errorf("primary key = %+v", obj.PrimaryKey)
+	}
+	want := []Attribute{
+		{Name: "aut-num", Value: "AS64500"},
+		{Name: "remarks", Value: "hello", Comment: "c1"},
+		{Name: "mnt-by", Value: "FOO-MNT"},
+		{Name: "source", Value: "TEST", Comment: "Filtered"},
+	}
+	if !slices.Equal(obj.Attributes, want) {
+		t.Errorf("attributes = %+v", obj.Attributes)
+	}
+	if len(obj.Warnings) != 1 || obj.Warnings[0].Text != "Value a differs for b" {
+		t.Errorf("warnings = %+v", obj.Warnings)
+	}
+}
+
+func TestErrorAnswerDecodesMessages(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"errormessages":{"errormessage":[{"severity":"Error","text":"Bad %s","args":[{"value":"thing"}]},{"severity":"Warning","text":"w"}]},"extra":{"x":1}}`)
+	}, withKey)
+	_, err := c.Create(t.Context(), Object{Type: "aut-num"})
+	apiErr, ok := errors.AsType[*APIError](err)
+	if !ok {
+		t.Fatalf("error = %v", err)
+	}
+	if len(apiErr.Messages) != 1 || apiErr.Messages[0].Text != "Bad thing" {
+		t.Errorf("messages = %+v", apiErr.Messages)
 	}
 }

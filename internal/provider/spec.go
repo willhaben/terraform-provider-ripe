@@ -162,6 +162,8 @@ func attrDescription(a AttrSpec) string {
 		d += " This attribute is part of the primary key. A change replaces the object."
 	}
 	switch {
+	case a.AutoKey && a.Required:
+		d += " Set it to `AUTO-1` for an X.509 certificate, and the server makes the key `X509-<n>`. Then the `id` attribute holds the key from the server. For a PGP key, set `PGPKEY-<id>`."
 	case a.AutoKey:
 		d += " Set it to `AUTO-1`, or do not set it, and the server makes the key. Then the `id` attribute holds the key from the server."
 	case a.WriteOnly:

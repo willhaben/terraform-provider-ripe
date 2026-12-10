@@ -6,6 +6,8 @@ import "slices"
 type typeOverride struct {
 	// autoKeys accept AUTO-n on create, and the server makes the real key.
 	autoKeys []string
+	// requiredAutoKeys accept AUTO-n like autoKeys, but stay Required and have no default value.
+	requiredAutoKeys []string
 	// writeOnly attributes get the write-only companions <name>_wo and <name>_wo_version.
 	writeOnly []string
 	// computedOnly attributes are GENERATED, and the user cannot set them.
@@ -40,7 +42,7 @@ var overrides = map[string]typeOverride{
 	"organisation": {autoKeys: []string{"organisation"}},
 	"mntner":       {writeOnly: []string{"auth"}},
 	"irt":          {writeOnly: []string{"auth"}},
-	"key-cert":     {computedOnly: []string{"method", "owner", "fingerpr"}},
+	"key-cert":     {computedOnly: []string{"method", "owner", "fingerpr"}, requiredAutoKeys: []string{"key-cert"}},
 }
 
 // applyOverrides returns a copy of spec with the schema rules and the per-type overrides applied.
@@ -65,6 +67,9 @@ func applyOverrides(spec ObjectSpec) ObjectSpec {
 		case slices.Contains(o.autoKeys, a.RipeName):
 			a.Required = false
 			a.Computed = true
+			a.AutoKey = true
+		case slices.Contains(o.requiredAutoKeys, a.RipeName):
+			// A PGP key-cert needs a real key, so the value stays Required and has no AUTO-1 default.
 			a.AutoKey = true
 		case slices.Contains(o.writeOnly, a.RipeName):
 			// A config validator asks for this attribute or its write-only companion.

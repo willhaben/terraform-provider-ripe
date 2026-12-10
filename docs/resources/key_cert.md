@@ -31,7 +31,7 @@ resource "ripe_key_cert" "example" {
 ### Required
 
 - `certif` (List of String) The RIPE attribute `certif`. The provider keeps the order of the items.
-- `key_cert` (String) The RIPE attribute `key-cert`. This attribute is part of the primary key. A change replaces the object.
+- `key_cert` (String) The RIPE attribute `key-cert`. This attribute is part of the primary key. A change replaces the object. Set it to `AUTO-1` for an X.509 certificate, and the server makes the key `X509-<n>`. Then the `id` attribute holds the key from the server. For a PGP key, set `PGPKEY-<id>`.
 - `mnt_by` (List of String) The RIPE attribute `mnt-by`. The provider keeps the order of the items.
 
 ### Optional

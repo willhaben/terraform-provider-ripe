@@ -27,8 +27,8 @@ const (
 // fakeSources are the sources that the fake server serves.
 var fakeSources = []string{fakeSource, fakeOtherSource}
 
-// fakeAutoKey matches AUTO- followed by digits, in any case.
-var fakeAutoKey = regexp.MustCompile(`(?i)^AUTO-[0-9]+$`)
+// fakeAutoKey matches AUTO- followed by digits and optional letters, in any case.
+var fakeAutoKey = regexp.MustCompile(`(?i)^AUTO-[0-9]+[a-z]*$`)
 
 type fakeAttr struct {
 	Name    string `json:"name"`
@@ -276,7 +276,11 @@ func (f *fakeRIPE) finish(spec ObjectSpec, attrs []ripe.Attribute, created strin
 		created = stamp
 	}
 	for i, a := range attrs {
-		if fakeAutoKey.MatchString(a.Value) && (a.Name == "nic-hdl" || a.Name == "organisation") {
+		if fakeAutoKey.MatchString(a.Value) && (a.Name == "nic-hdl" || a.Name == "organisation" || a.Name == "key-cert") {
+			if a.Name == "key-cert" {
+				attrs[i].Value = fmt.Sprintf("X509-%d", f.seq)
+				continue
+			}
 			attrs[i].Value = fmt.Sprintf("FK%d-TEST", f.seq)
 			if a.Name == "organisation" {
 				attrs[i].Value = "ORG-" + attrs[i].Value

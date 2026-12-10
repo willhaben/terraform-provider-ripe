@@ -12,8 +12,8 @@ import (
 	"github.com/willhaben/terraform-provider-ripe/internal/ripe"
 )
 
-// autoKeyPattern matches AUTO- followed by one or more digits, in any case, for example AUTO-1.
-var autoKeyPattern = regexp.MustCompile(`(?i)^AUTO-[0-9]+$`)
+// autoKeyPattern matches AUTO- followed by one or more digits and then optional letters, in any case, for example AUTO-1 or AUTO-1JS.
+var autoKeyPattern = regexp.MustCompile(`(?i)^AUTO-[0-9]+[a-z]*$`)
 
 const autoKeyValue = "AUTO-1"
 
@@ -124,7 +124,7 @@ func toAttributes(spec ObjectSpec, vals values, writeOnly map[string][]string) [
 			switch {
 			case !s.IsNull() && !s.IsUnknown():
 				out = append(out, ripe.Attribute{Name: a.RipeName, Value: s.ValueString()})
-			case a.AutoKey:
+			case a.AutoKey && !a.Required:
 				out = append(out, ripe.Attribute{Name: a.RipeName, Value: autoKeyValue})
 			}
 		}

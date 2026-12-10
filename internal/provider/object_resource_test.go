@@ -342,3 +342,62 @@ resource "ripe_as_set" "b" {
 		},
 	})
 }
+
+func TestResourcePersonAutoKeyWithLetters(t *testing.T) {
+	f := newFakeRIPE(t)
+	config := func(remark string) string {
+		return fmt.Sprintf(`
+resource "ripe_person" "letters" {
+  person  = "Jane Doe"
+  nic_hdl = "AUTO-1JS"
+  remarks = [%q]
+%s
+}
+`, remark, personBody)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				Config: config("one"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestMatchResourceAttr("ripe_person.letters", "id", regexp.MustCompile(`^FK[0-9]+-TEST$`)),
+					resource.TestCheckResourceAttr("ripe_person.letters", "nic_hdl", "AUTO-1JS"),
+				),
+			},
+			{Config: config("one"), PlanOnly: true},
+			{Config: config("two"), Check: resource.TestCheckResourceAttr("ripe_person.letters", "remarks.0", "two")},
+		},
+	})
+}
+
+func TestResourceKeyCertX509AutoKey(t *testing.T) {
+	f := newFakeRIPE(t)
+	config := func(remark string) string {
+		return fmt.Sprintf(`
+resource "ripe_key_cert" "x509" {
+  key_cert = "AUTO-1"
+  certif   = ["-----BEGIN CERTIFICATE-----", "MIIB", "-----END CERTIFICATE-----"]
+  remarks  = [%q]
+  mnt_by   = ["TEST-MNT"]
+}
+`, remark)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: f.factories(),
+		CheckDestroy:             checkEmpty(f),
+		Steps: []resource.TestStep{
+			{
+				Config: config("one"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestMatchResourceAttr("ripe_key_cert.x509", "id", regexp.MustCompile(`^X509-[0-9]+$`)),
+					resource.TestCheckResourceAttr("ripe_key_cert.x509", "key_cert", "AUTO-1"),
+				),
+			},
+			{Config: config("one"), PlanOnly: true},
+			{Config: config("two"), Check: resource.TestCheckResourceAttr("ripe_key_cert.x509", "remarks.0", "two")},
+			{Config: config("two"), PlanOnly: true},
+		},
+	})
+}

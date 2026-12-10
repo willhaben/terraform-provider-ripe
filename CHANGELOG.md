@@ -6,6 +6,8 @@ The major version stays 0 until the first stable release. A new feature or a new
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-10
+
 ### Added
 
 - A data source for each resource, with the same name and the same attributes, for example `data "ripe_aut_num"` and `data "ripe_roa"`. The primary key attributes are the inputs, and all other attributes are computed. The data source `ripe_object` stays for object types without a resource.
@@ -62,7 +64,8 @@ The major version stays 0 until the first stable release. A new feature or a new
 - Generator that makes the object type specs from the RIPE metadata templates.
 - GitHub Actions workflows for tests and releases, and Dependabot.
 
-[Unreleased]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.2.0...v0.3.0

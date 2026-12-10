@@ -207,7 +207,7 @@ Validation: the template says `auth` is MANDATORY. So the user must set at least
 
 On create and update, send `auth` lines first, then `auth_wo` lines. Read `auth_wo` from `req.Config`, not from the plan or state. It is only there. RIPE replaces the whole object on PUT. So every update must send `auth_wo` again, or RIPE removes those lines. The value is in the configuration at each apply. So this works without storing it.
 
-On read, the API filters `auth` values (for example `SSO # Filtered`). Keep `auth` from state. Do not compare it. Never write a filtered value to state. `auth_wo` is always null in state.
+On read, the API filters `auth` values. It returns an `SSO` line as `SSO # Filtered` and a `PGPKEY-<id>` line unfiltered (read-only GETs on `RIPE-NCC-MNT` and `TEST-DBM-MNT`, 2026-12-10). Keep `auth` from state. Do not compare it. Never write a filtered value to state. `auth_wo` is always null in state.
 
 On import, `auth` is not known. Set it to null. Add a warning that tells the user to set `auth` or `auth_wo` in the configuration.
 

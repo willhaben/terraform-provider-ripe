@@ -18,6 +18,7 @@ var accHandle = regexp.MustCompile(`^[A-Z]+[0-9]+-TEST$`)
 // writeOnlyChecks skips the test on a Terraform version without write-only attributes.
 var writeOnlyChecks = []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_11_0)}
 
+// TestAccMntner sends the auth line only in auth_wo, so checkNoSecret proves that the write-only value never reaches the state.
 func TestAccMntner(t *testing.T) {
 	n := newAccNames()
 	config := func(remark string) string {

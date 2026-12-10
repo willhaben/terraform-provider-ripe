@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to this provider are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+The major version stays 0 until the first stable release. A new feature or a new RIPE object type increases the minor version. A fix increases the patch version.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-09
+
+### Added
+
+- Resources for 18 RIPE Database object types: `ripe_aut_num`, `ripe_as_set`, `ripe_route`, `ripe_route6`, `ripe_route_set`, `ripe_filter_set`, `ripe_peering_set`, `ripe_rtr_set`, `ripe_inet_rtr`, `ripe_inetnum`, `ripe_inet6num`, `ripe_domain`, `ripe_person`, `ripe_role`, `ripe_mntner`, `ripe_organisation`, `ripe_irt` and `ripe_key_cert`. Each resource has every attribute of the RIPE object template, and supports create, read, update, delete and import.
+- Write-only attribute `auth_wo` and its trigger `auth_wo_version` for `ripe_mntner` and `ripe_irt`. Secret `auth` lines do not go into the state.
+
+## [0.1.1] - 2026-12-09
+
+### Fixed
+
+- The code passes golangci-lint.
+
+## [0.1.0] - 2026-12-09
+
+### Added
+
+- Provider skeleton on the Terraform Plugin Framework, with the registry address `registry.terraform.io/willhaben/ripe`.
+- HTTP client for the RIPE Database REST API, with API key and password authentication, retries and redaction of credentials in errors.
+- Generator that makes the object type specs from the RIPE metadata templates.
+- GitHub Actions workflows for tests and releases, and Dependabot.
+
+[Unreleased]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/willhaben/terraform-provider-ripe/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/willhaben/terraform-provider-ripe/releases/tag/v0.1.0

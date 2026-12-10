@@ -18,6 +18,7 @@ This file is the plan and the rules for agents. Each task in "Tasks" is a unit t
 - Write modern Go for the Go version in `go.mod`. If your tool has the JetBrains Modern Go Guidelines (`use-modern-go` skill or its CLI), check each Go file with it before you edit it, and follow its guidelines. Keep existing `encoding/json` code; use `encoding/json/v2` for new JSON code.
 - Use the fake RIPE server in `internal/provider/fake_ripe_test.go` for provider tests. Extend it when a test needs more RIPE behaviour.
 - Git workflow: do each task on its own branch from the current `main`, for example `feat/t4-provider-config`. Commit there. Do not push: pushes need a hardware key that only the user has. The reviewer merges the branch into `main`, and the user pushes. There are no pull requests while the user is the only contributor. Use pull requests when other people start to contribute.
+- Versions and changelog: the project uses Semantic Versioning and keeps `CHANGELOG.md` in the Keep a Changelog format. The major version stays 0. A new feature or a new RIPE object type increases the minor version. A fix increases the patch version. Changes to docs, tests, CI or this file do not change the version. Each task adds its user-visible changes under `## [Unreleased]` in `CHANGELOG.md`, in the sections `Added`, `Changed`, `Fixed` or `Removed`, in STE. Do not choose a version and do not make tags. The reviewer sets the version, moves the entries under it, and makes an annotated tag `vX.Y.Z` on `main` when the task is merged.
 - Never call the production RIPE Database (`rest.db.ripe.net`) from tests or scripts with write methods. Use the TEST database for writes. Read-only GETs to production metadata endpoints are allowed.
 - Use the latest released versions of the HashiCorp libraries (`go get ...@latest`).
 
@@ -289,6 +290,6 @@ Test the guide. Add a lifecycle test with the fake RIPE server that imports an o
 
 ## Open questions for the user
 
-Release signing key (T8): who owns the GPG key and the registry account for `willhaben`? This is deferred until publishing matters. Until then, T8 writes `release.yml`, but nobody pushes a release tag.
+Release signing key (T8): who owns the GPG key and the registry account for `willhaben`? This is deferred until publishing matters. Version tags exist already. `release.yml` runs only when the repository variable `RELEASES_ENABLED` is `true`, so a tag push does not publish a release before then.
 
 Decided: the minimum Terraform version is 1.11 for write-only attributes. State it in the docs index. Older versions fail only when a write-only attribute is set. Keep both `api_key` and `passwords`. The license is MPL-2.0. There is no OpenTofu registry yet.
